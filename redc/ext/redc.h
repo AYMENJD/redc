@@ -40,6 +40,7 @@ using string = std::string;
 
 constexpr size_t MAX_RESPONSE_SIZE =
     16 * 1024 * 1024; // 16MB, max response size for non streamed responses
+constexpr size_t UNKNOWN_BODY_INITIAL = 32 * 1024; // first block when no Content-Length
 
 constexpr bool isNullOrEmpty(const char *str) { return !str || !*str; }
 
@@ -51,10 +52,7 @@ struct MimeStream {
 };
 
 struct Request {
-  Request() {
-    headers.reserve(1024);
-    response.reserve(4096);
-  }
+  Request() { headers.reserve(1024); }
 
   // Delete copy, allow move
   Request(const Request &) = delete;
@@ -87,7 +85,76 @@ struct Request {
 
   string post_data_buffer;
 
-  std::vector<char> response;
+  std::vector<char> response; // accumulation buffer (threaded backend / unknown length)
+
+  // Direct path (asyncio backend, GIL held): libcurl's data is written straight
+  // into the final PyBytes object -> one allocation, one copy per response.
+  py_object body_obj;
+  size_t body_len{0};
+  size_t body_cap{0};
+  bool body_direct{false};
+  bool direct_ok{false}; // asyncio backend: callbacks run with the GIL held
+
+  // Appends a chunk. Returns false when the response would exceed MAX_RESPONSE_SIZE.
+  bool append_body(const char *data, size_t n) {
+    if (body_len + n > MAX_RESPONSE_SIZE) {
+      return false;
+    }
+    if (body_direct) {
+      if (body_len + n > body_cap) {
+        size_t cap = body_cap ? body_cap : 4096;
+        while (cap < body_len + n) {
+          cap *= 2;
+        }
+        PyObject *o = body_obj.release().ptr();
+        int rc = _PyBytes_Resize(&o, static_cast<Py_ssize_t>(cap));
+        if (o) {
+          body_obj = nb::steal<py_object>(o);
+        }
+        if (rc < 0) {
+          nb::detail::raise_python_error();
+        }
+        body_cap = cap;
+      }
+      memcpy(PyBytes_AS_STRING(body_obj.ptr()) + body_len, data, n);
+      body_len += n;
+      return true;
+    }
+    response.insert(response.end(), data, data + n);
+    body_len += n;
+    return true;
+  }
+
+  // Size the destination from Content-Length (a hint: decoded bodies may exceed it).
+  void reserve_body(size_t n, bool direct) {
+    if (direct) {
+      PyObject *o = PyBytes_FromStringAndSize(nullptr, static_cast<Py_ssize_t>(n));
+      if (!o) {
+        nb::detail::raise_python_error();
+      }
+      body_obj = nb::steal<py_object>(o);
+      body_cap = n;
+      body_direct = true;
+    } else {
+      response.reserve(n);
+    }
+  }
+
+  // Trim the direct buffer to the number of bytes actually received.
+  void finalize_body() {
+    if (body_direct && body_len != body_cap) {
+      PyObject *o = body_obj.release().ptr();
+      int rc = _PyBytes_Resize(&o, static_cast<Py_ssize_t>(body_len));
+      if (o) {
+        body_obj = nb::steal<py_object>(o);
+      }
+      body_cap = body_len;
+      if (rc < 0) {
+        nb::detail::raise_python_error();
+      }
+    }
+  }
+
   std::vector<char> verbose_output;
   char errbuf[CURL_ERROR_SIZE]{0};
 

@@ -919,8 +919,11 @@ static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
           ? py_bytes(r.request->headers.data(), r.request->headers.size())
           : py_bytes("");
 
-  const auto body =
-      py_bytes(r.request->response.data(), r.request->response.size());
+  r.request->finalize_body();
+  const py_bytes body =
+      r.request->body_direct
+          ? nb::borrow<py_bytes>(r.request->body_obj)
+          : py_bytes(r.request->response.data(), r.request->response.size());
 
   const py_str curl_error =
       success ? py_str("")
@@ -1108,6 +1111,7 @@ py_object RedC::request(const char *method, const char *url,
     py_object future{loop_create_future_()};
 
     auto req = std::make_unique<Request>();
+    req->direct_ok = !threaded_mode_;
     req->easy_handle = easy;
     req->future = future;
     req->future_set_result = future.attr("set_result");
@@ -1393,24 +1397,25 @@ size_t RedC::write_callback(char *data, size_t size, size_t nmemb,
       return 0; // abort transfer
     }
   } else {
-    if (clientp->response.size() + total_size > MAX_RESPONSE_SIZE) {
-      std::cerr << "Response exceeded maximum allowed size of "
-                << MAX_RESPONSE_SIZE << " bytes. "
-                << "Use a stream callback instead" << std::endl;
-      return 0; // abort transfer
-    }
-
     if (!clientp->content_length_reserved && clientp->easy_handle) {
       clientp->content_length_reserved = true;
       curl_off_t cl = -1;
       curl_easy_getinfo(clientp->easy_handle,
                         CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
       if (cl > 0 && static_cast<size_t>(cl) <= MAX_RESPONSE_SIZE) {
-        clientp->response.reserve(static_cast<size_t>(cl));
+        clientp->reserve_body(static_cast<size_t>(cl), clientp->direct_ok);
+      } else if (cl <= 0) {
+        // Unknown length (chunked): start with one block and grow geometrically.
+        clientp->reserve_body(UNKNOWN_BODY_INITIAL, clientp->direct_ok);
       }
     }
 
-    clientp->response.insert(clientp->response.end(), data, data + total_size);
+    if (!clientp->append_body(data, total_size)) {
+      std::cerr << "Response exceeded maximum allowed size of "
+                << MAX_RESPONSE_SIZE << " bytes. "
+                << "Use a stream callback instead" << std::endl;
+      return 0; // abort transfer
+    }
   }
 
   return total_size;
@@ -1464,6 +1469,7 @@ static int visit_request(Request *req, visitproc visit, void *arg) {
   Py_VISIT(req->body_stream.ptr());
   Py_VISIT(req->body_stream_readinto.ptr());
   Py_VISIT(req->raw_data.ptr());
+  Py_VISIT(req->body_obj.ptr());
   for (auto &ms : req->mime_streams) {
     Py_VISIT(ms.stream.ptr());
     Py_VISIT(ms.readinto.ptr());

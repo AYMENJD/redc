@@ -26,7 +26,7 @@ async with Client(
 
 Connection limits, if you need them: 1024 connections in total, 64 to one host, 2048 kept idle. The pool of workers starts at 16 and grows to 512. Leave these alone unless you have a reason.
 
-`read_buffer_size` is how much of a response is read at once. The default is 16 KiB. It must be greater than 1024.
+`read_buffer_size` is how much of a response is read at once. The default is 16 KiB. It must be greater than 1024. Large bodies download with fewer system calls at 64 KiB or more, at the cost of one buffer of that size per reusable request handle.
 
 ## Per request
 
