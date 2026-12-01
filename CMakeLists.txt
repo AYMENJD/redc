@@ -47,6 +47,7 @@ nanobind_add_module(
   redc_ext
   FREE_THREADED
   LTO
+  NOMINSIZE
   redc/ext/redc.cpp
   redc/ext/request_builder.cpp
 )
@@ -54,6 +55,7 @@ nanobind_add_module(
   redc_ext_url
   FREE_THREADED
   LTO
+  NOMINSIZE
   redc/ext/url.cpp
 )
 
