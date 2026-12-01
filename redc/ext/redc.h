@@ -276,9 +276,11 @@ private:
   void process_completed_transfers();
 
   void on_socket_event(int fd, int action);
+  void run_socket_action(curl_socket_t s, int ev_bitmask);
+  void run_socket_action_cleanup();
+  void schedule_timer(long timeout_ms);
   void on_timer_event();
   void apply_socket_changes();
-  void process_all_socket_events();
 
   py_dict parse_cookie_string(const char *cookie_line);
 
@@ -288,6 +290,8 @@ private:
   bool session_enabled_;
   long pool_max_size_;
   bool threaded_mode_;
+  bool kicking_{false};
+  bool deferred_zero_{false};
 
   py_object asyncio_;
   py_object loop_;
@@ -305,7 +309,6 @@ private:
   py_object socket_event_callback_;
   py_object timer_event_callback_;
   py_object drain_callback_;
-  py_object process_events_callback_;
 
   CURLM *multi_handle_{nullptr};
   CURLSH *share_handle_{nullptr};
@@ -318,11 +321,9 @@ private:
   moodycamel::ReaderWriterQueue<std::vector<Result>> result_queue_;
   std::atomic<bool> polling_{false};
 
-  bool process_scheduled_{false};
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>>
       active_requests_;
   std::vector<Result> completed_batch_;
-  std::vector<std::pair<int, int>> pending_socket_events_;
   ankerl::unordered_dense::map<curl_socket_t, SocketChange>
       pending_socket_changes_;
 };

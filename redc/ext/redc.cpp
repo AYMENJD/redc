@@ -150,8 +150,6 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
       loop_remove_writer_ = loop_.attr("remove_writer");
       loop_call_later_ = loop_.attr("call_later");
 
-      process_events_callback_ =
-          nb::cpp_function([this]() { this->process_all_socket_events(); });
       socket_event_callback_ = nb::cpp_function(
           [this](int fd, int action) { this->on_socket_event(fd, action); });
       timer_event_callback_ =
@@ -519,17 +517,17 @@ int RedC::timer_callback(CURLM *multi, long timeout_ms, void *userp) {
   }
 
   try {
-    if (!self->timer_handle_.is_none()) {
-      self->timer_handle_.attr("cancel")();
-      self->timer_handle_ = nb::none();
-    }
-
-    if (timeout_ms == -1) {
+    if (self->kicking_ && timeout_ms == 0) {
+      // curl_multi_add_handle() asks for a 0 ms timer to get a new transfer
+      // started. The synchronous kick that is running right now *is* that
+      // action, so do not schedule a loop tick for it. If no later callback
+      // supersedes this request, a tick is still scheduled if a timer is due.
+      self->deferred_zero_ = true;
       return 0;
     }
 
-    self->timer_handle_ = self->loop_call_later_(timeout_ms / 1000.0,
-                                                 self->timer_event_callback_);
+    self->deferred_zero_ = false;
+    self->schedule_timer(timeout_ms);
 
   } catch (const std::exception &e) {
     std::cerr << "RedC Event Loop Timer Error: " << e.what() << std::endl;
@@ -538,27 +536,11 @@ int RedC::timer_callback(CURLM *multi, long timeout_ms, void *userp) {
   return 0;
 }
 
-void RedC::on_socket_event(int fd, int action) {
-  if (!running_) {
-    return;
-  }
-
-  pending_socket_events_.emplace_back(fd, action);
-
-  if (!process_scheduled_) {
-    process_scheduled_ = true;
-    loop_call_soon_(process_events_callback_);
-  }
-}
-
-void RedC::process_all_socket_events() {
-  process_scheduled_ = false;
-
+// One libcurl state-machine step for socket `s` (CURL_SOCKET_TIMEOUT for the
+// timer), followed by syncing the selector and completing finished requests.
+void RedC::run_socket_action(curl_socket_t s, int ev_bitmask) {
   int running_handles;
-  for (auto &[fd, action] : pending_socket_events_) {
-    curl_multi_socket_action(multi_handle_, fd, action, &running_handles);
-  }
-  pending_socket_events_.clear();
+  curl_multi_socket_action(multi_handle_, s, ev_bitmask, &running_handles);
 
   apply_socket_changes();
 
@@ -567,6 +549,26 @@ void RedC::process_all_socket_events() {
   for (auto &result : completed_batch_) {
     complete_request_future(result);
   }
+  completed_batch_.clear();
+}
+
+void RedC::run_socket_action_cleanup() {
+  apply_socket_changes();
+
+  process_completed_transfers();
+
+  for (auto &result : completed_batch_) {
+    complete_request_future(result);
+  }
+  completed_batch_.clear();
+}
+
+void RedC::on_socket_event(int fd, int action) {
+  if (!running_) {
+    return;
+  }
+
+  run_socket_action(fd, action);
 }
 
 void RedC::on_timer_event() {
@@ -574,21 +576,21 @@ void RedC::on_timer_event() {
     return;
   }
 
-  pending_socket_changes_.clear();
+  run_socket_action(CURL_SOCKET_TIMEOUT, 0);
+}
 
-  int running_handles;
-  curl_multi_socket_action(multi_handle_, CURL_SOCKET_TIMEOUT, 0,
-                           &running_handles);
-
-  apply_socket_changes();
-
-  process_completed_transfers();
-
-  if (!completed_batch_.empty()) {
-    for (auto &result : completed_batch_) {
-      complete_request_future(result);
-    }
+// (Re)arm the loop timer with libcurl's requested delay; -1 means "no timer".
+void RedC::schedule_timer(long timeout_ms) {
+  if (!timer_handle_.is_none()) {
+    timer_handle_.attr("cancel")();
+    timer_handle_ = nb::none();
   }
+
+  if (timeout_ms < 0) {
+    return;
+  }
+
+  timer_handle_ = loop_call_later_(timeout_ms / 1000.0, timer_event_callback_);
 }
 
 void RedC::process_completed_transfers() {
@@ -1010,6 +1012,9 @@ py_object RedC::request(const char *method, const char *url,
   }
 
   CURL *easy = get_handle();
+  bool handed_off = false; // easy handle is owned by the multi/active map now
+  bool will_kick = false;   // asyncio backend: start this transfer right now
+  py_object result_future;
 
   const bool is_head = (strcmp(method, "HEAD") == 0);
   const bool is_nobody = is_head || (strcmp(method, "OPTIONS") == 0);
@@ -1160,21 +1165,79 @@ py_object RedC::request(const char *method, const char *url,
         curl_multi_wakeup(multi_handle_);
       }
     } else {
+      // A synchronous kick is only cheap while no other transfer is in flight:
+      // curl_multi_socket_action(TIMEOUT) walks the multi handle, so under
+      // concurrency the coalescing timer tick (one pass per loop iteration for
+      // every newly added request) beats one kick per request.
+      will_kick = active_requests_.empty();
+      kicking_ = true; // defer the "run now" timer add_handle() is about to ask for
       CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
+      kicking_ = false;
       if (mcurl_code != CURLM_OK) {
+        deferred_zero_ = false;
         const char *err = curl_multi_strerror(mcurl_code);
         throw std::runtime_error(string("CURLM error: ") +
                                  (err ? err : "unknown"));
       }
 
       active_requests_.emplace(easy, std::move(req));
+      handed_off = true;
     }
 
-    return future;
+    result_future = std::move(future);
   } catch (...) {
-    release_handle(easy);
+    kicking_ = false;
+    deferred_zero_ = false;
+    if (!handed_off) {
+      release_handle(easy);
+    }
     throw;
   }
+
+  if (will_kick) {
+    // Multi handle was idle: start the transfer right away instead of waiting
+    // for a zero-delay timer tick on the next loop iteration.
+    try {
+      int running;
+      kicking_ = true;
+      curl_multi_socket_action(multi_handle_, CURL_SOCKET_TIMEOUT, 0, &running);
+      kicking_ = false;
+
+      run_socket_action_cleanup();
+
+      if (deferred_zero_) {
+        // libcurl only re-invokes the timer callback when the multi-wide next
+        // deadline changes, so under concurrency nothing may supersede the
+        // deferred request. The kick was the "run now" action; re-arm a tick
+        // only if libcurl still reports a *due* timer.
+        deferred_zero_ = false;
+        long due_ms = -1;
+        curl_multi_timeout(multi_handle_, &due_ms);
+        if (due_ms == 0) {
+          schedule_timer(0);
+        }
+      }
+    } catch (...) {
+      kicking_ = false;
+      deferred_zero_ = false;
+      // The handle we just added: make sure it neither hangs nor leaks.
+      auto it = active_requests_.find(easy);
+      if (it != active_requests_.end()) {
+        py_object fut = it->second->future;
+        active_requests_.erase(it); // destroys the Request
+        curl_multi_remove_handle(multi_handle_, easy);
+        release_handle(easy);
+        try {
+          if (!fut.is_none())
+            fut.attr("cancel")();
+        } catch (...) {
+        }
+      }
+      throw;
+    }
+  }
+
+  return result_future;
 }
 
 // Runs on the worker thread. Completed transfers are handed to the event loop
@@ -1507,7 +1570,6 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
   Py_VISIT(me->socket_event_callback_.ptr());
   Py_VISIT(me->timer_event_callback_.ptr());
   Py_VISIT(me->drain_callback_.ptr());
-  Py_VISIT(me->process_events_callback_.ptr());
   Py_VISIT(me->timer_handle_.ptr());
   Py_VISIT(me->loop_add_reader_.ptr());
   Py_VISIT(me->loop_remove_reader_.ptr());
@@ -1550,7 +1612,6 @@ int redc_tp_clear(PyObject *self) {
   steal(c->socket_event_callback_);
   steal(c->timer_event_callback_);
   steal(c->drain_callback_);
-  steal(c->process_events_callback_);
   steal(c->timer_handle_);
   steal(c->loop_add_reader_);
   steal(c->loop_remove_reader_);
