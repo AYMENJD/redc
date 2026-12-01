@@ -57,6 +57,9 @@ class Response:
         curl_code: int,
         curl_error_message: str,
         verbose_output: bytes,
+        parsed_headers: Headers | None = None,
+        status_http_version: str = "",
+        status_code_from_headers: int = 0,
         raise_for_status: bool = False,
     ):
         """Represents an HTTP response of RedC"""
@@ -64,19 +67,30 @@ class Response:
         self.status_code = status_code
         """HTTP response status code; If the value is ``-1``, it indicates a cURL error occurred"""
 
-        self.headers = None
-        """HTTP response headers"""
-        self.history = None
-        """History of requests that led to this response"""
+        self.__history = None
+        self.__raw_headers = b""
+        self.__hist_http_version = ""
+        self.__hist_status_code = 0
 
-        if headers:
-            if redirect_count > 0:
-                self.history = Headers.parse_history(headers)
-                self.headers = self.history.pop(-1).headers
-            else:
-                last = Headers.parse_last_header(headers)
-                self.headers = last.headers
-                self.history = [last]
+        if parsed_headers is not None:
+            # Fast path: the extension already parsed the final header block.
+            self.headers = parsed_headers
+            """HTTP response headers"""
+            self.__raw_headers = headers
+            self.__hist_http_version = status_http_version
+            self.__hist_status_code = status_code_from_headers
+        else:
+            self.headers = None
+            """HTTP response headers"""
+
+            if headers:
+                if redirect_count > 0:
+                    self.history = Headers.parse_history(headers)
+                    self.headers = self.history.pop(-1).headers
+                else:
+                    last = Headers.parse_last_header(headers)
+                    self.headers = last.headers
+                    self.history = [last]
 
         self.__response = response
 
@@ -214,6 +228,35 @@ class Response:
         return (
             self.__verbose.decode("utf-8", errors="replace") if self.__verbose else ""
         )
+
+    @property
+    def history(self) -> list[History] | None:
+        """History of requests that led to this response (parsed on first access)"""
+        if self.__history is None:
+            self.__history = self.__build_history()
+        return self.__history
+
+    @history.setter
+    def history(self, value: list[History] | None) -> None:
+        self.__history = value
+
+    def __build_history(self) -> list[History] | None:
+        if self.headers is None:
+            return None
+
+        if self.redirect_count > 0 and self.__raw_headers:
+            history = Headers.parse_history(self.__raw_headers)
+            self.headers = history.pop(-1).headers
+            return history
+
+        return [
+            History(
+                url=self.headers.get("location"),
+                http_version=self.__hist_http_version,
+                headers=self.headers,
+                status_code=self.__hist_status_code,
+            )
+        ]
 
     @property
     def cookies(self) -> dict[str, str]:

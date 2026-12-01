@@ -140,6 +140,7 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
     loop_call_soon_threadsafe_ = loop_.attr("call_soon_threadsafe");
     loop_call_soon_ = loop_.attr("call_soon");
     loop_create_future_ = loop_.attr("create_future");
+    headers_cls_ = nb::module_::import_("redc.utils").attr("Headers");
 
     if (!threaded_mode_) {
       loop_add_reader_ = loop_.attr("add_reader");
@@ -667,13 +668,256 @@ Result RedC::create_result(CURL *easy, CURLcode curl_code,
   };
 }
 
-static py_tuple make_result_tuple(const Result &r) {
+// ---- fast header parsing ---------------------------------------------------
+// Byte classes mirroring Python's str.splitlines() / str.strip() for latin-1 text,
+// so the fast parser is a drop-in for Headers.parse_last_header().
+static inline bool py_is_space(unsigned char c) {
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' ||
+         c == '\f' || c == 0x85 || c == 0xA0;
+}
+static inline bool py_is_linebreak(unsigned char c) {
+  return c == '\n' || c == '\r' || c == '\v' || c == '\f' || c == 0x1C ||
+         c == 0x1D || c == 0x1E || c == 0x85;
+}
+static inline bool is_non_combinable(const char *k, size_t n) {
+  switch (n) {
+  case 10:
+    return memcmp(k, "set-cookie", 10) == 0;
+  case 16:
+    return memcmp(k, "www-authenticate", 16) == 0;
+  case 18:
+    return memcmp(k, "proxy-authenticate", 18) == 0;
+  }
+  return false;
+}
+
+// str.strip() over a latin-1 range -> [vs, ve)
+static inline void py_strip(const char *vs, const char *ve, const char *&outs,
+                            const char *&oute) {
+  while (vs < ve && py_is_space(static_cast<unsigned char>(vs[0])))
+    ++vs;
+  while (ve > vs && py_is_space(static_cast<unsigned char>(ve[-1])))
+    --ve;
+  outs = vs;
+  oute = ve;
+}
+
+// int(parts[1]) with Python's "ValueError -> 0" semantics (sign, digits, spaces)
+static long py_int_or_zero(const char *p, const char *end) {
+  while (p < end && py_is_space(static_cast<unsigned char>(*p)))
+    ++p;
+  bool neg = false;
+  if (p < end && (*p == '+' || *p == '-')) {
+    neg = (*p == '-');
+    ++p;
+  }
+  if (p >= end || *p < '0' || *p > '9')
+    return 0;
+  unsigned long v = 0;
+  while (p < end && *p >= '0' && *p <= '9') {
+    v = v * 10 + static_cast<unsigned long>(*p - '0');
+    ++p;
+  }
+  while (p < end && py_is_space(static_cast<unsigned char>(*p)))
+    ++p;
+  if (p != end)
+    return 0;
+  return neg ? -static_cast<long>(v) : static_cast<long>(v);
+}
+
+static py_str latin1_str(const char *p, size_t n) {
+  PyObject *s = PyUnicode_DecodeLatin1(p, static_cast<Py_ssize_t>(n), nullptr);
+  if (!s)
+    nb::detail::raise_python_error();
+  return nb::steal<py_str>(s);
+}
+
+// Lowercased, interned header name. ASCII is handled without a decoder pass;
+// non-ASCII names (invalid on the wire, but latin-1 decodable) go through str.lower().
+static py_str make_lower_key(const char *p, size_t n) {
+  bool ascii = true;
+  for (size_t i = 0; i < n; ++i) {
+    if (static_cast<unsigned char>(p[i]) >= 0x80) {
+      ascii = false;
+      break;
+    }
+  }
+  if (!ascii)
+    return nb::cast<py_str>(latin1_str(p, n).attr("lower")());
+
+  char small[256];
+  std::vector<char> big;
+  char *buf = small;
+  if (n > sizeof(small)) {
+    big.resize(n);
+    buf = big.data();
+  }
+  for (size_t i = 0; i < n; ++i) {
+    unsigned char c = static_cast<unsigned char>(p[i]);
+    buf[i] = static_cast<char>((c >= 'A' && c <= 'Z') ? c + 32 : c);
+  }
+
+  // intern the raw object first (the call may swap it for an existing interned
+  // string and manages refcounts on its single strong reference), then adopt it.
+  PyObject *kp = PyUnicode_DecodeLatin1(buf, static_cast<Py_ssize_t>(n), nullptr);
+  if (!kp)
+    nb::detail::raise_python_error();
+  PyUnicode_InternInPlace(&kp);
+  return nb::steal<py_str>(kp);
+}
+
+// Parse the last non-blank header block exactly like Headers.parse_last_header()
+// and return it as a `Headers` instance filled at C level (keys lowercased and
+// interned, duplicates joined with ", ", non-combinable headers collected in a list).
+static py_object build_headers(nb::handle headers_cls, const char *data, size_t len,
+                               py_str &http_version, long &status_code) {
+  http_version = py_str("");
+  status_code = 0;
+
+  // locate the last non-blank block (blocks are separated by "\r\n\r\n")
+  size_t best_start = 0, best_len = 0;
+  bool found = false;
+  {
+    static const char sep4[4] = {'\r', '\n', '\r', '\n'};
+    size_t start = 0;
+    while (true) {
+      const char *p = data + start;
+      const char *end = data + len;
+      const char *sep = std::search(p, end, sep4, sep4 + 4);
+      // std::search returns `end` when nothing is found (also for an empty range)
+      size_t blen = static_cast<size_t>(sep - p);
+      bool nonblank = false;
+      for (size_t i = 0; i < blen; ++i) {
+        if (!py_is_space(static_cast<unsigned char>(p[i]))) {
+          nonblank = true;
+          break;
+        }
+      }
+      if (nonblank) {
+        best_start = start;
+        best_len = blen;
+        found = true;
+      }
+      if (sep == end)
+        break;
+      start = start + blen + 4;
+    }
+  }
+
+  // A dict subclass instance without __init__ (Headers.__init__ only calls update()).
+  PyObject *h = PyDict_Type.tp_new(reinterpret_cast<PyTypeObject *>(headers_cls.ptr()),
+                                     nullptr, nullptr);
+  if (!h)
+    nb::detail::raise_python_error();
+  py_object headers = nb::steal<py_object>(h);
+  if (!found)
+    return headers;
+
+  PyObject *dict = h;
+  const py_str comma(", ");
+
+  const char *p = data + best_start;
+  const char *end = p + best_len;
+  bool first = true;
+
+  while (p < end) {
+    const char *ls = p;
+    while (p < end && !py_is_linebreak(static_cast<unsigned char>(*p)))
+      ++p;
+    const char *le = p;
+    if (p < end) {
+      if (*p == '\r' && (p + 1) < end && p[1] == '\n')
+        p += 2;
+      else
+        ++p;
+    }
+
+    if (first) {
+      first = false;
+      // status line: "HTTP/1.1 200 OK" -> parts = split(" ", 2)
+      const char *sp = static_cast<const char *>(memchr(ls, ' ', le - ls));
+      const char *ver_end = sp ? sp : le;
+      // parts[0].replace("HTTP/", "")
+      string ver;
+      ver.reserve(ver_end - ls);
+      for (const char *q = ls; q < ver_end;) {
+        if (ver_end - q >= 5 && memcmp(q, "HTTP/", 5) == 0) {
+          q += 5;
+        } else {
+          ver.push_back(*q);
+          ++q;
+        }
+      }
+      http_version = latin1_str(ver.data(), ver.size());
+      if (sp) {
+        // parts = status_line.split(" ", 2) -> int(parts[1]) is the 2nd token only
+        const char *tok_end = static_cast<const char *>(
+            memchr(sp + 1, ' ', static_cast<size_t>(le - (sp + 1))));
+        status_code = py_int_or_zero(sp + 1, tok_end ? tok_end : le);
+      }
+      continue;
+    }
+
+    const char *colon = static_cast<const char *>(memchr(ls, ':', le - ls));
+    if (!colon)
+      continue;
+
+    py_str key = make_lower_key(ls, static_cast<size_t>(colon - ls));
+    const char *vs = nullptr;
+    const char *ve = nullptr;
+    py_strip(colon + 1, le, vs, ve);
+    py_str val = latin1_str(vs, static_cast<size_t>(ve - vs));
+
+    PyObject *prev = PyDict_GetItemWithError(dict, key.ptr());
+    if (!prev) {
+      if (PyErr_Occurred())
+        nb::detail::raise_python_error();
+      if (PyDict_SetItem(dict, key.ptr(), val.ptr()) < 0)
+        nb::detail::raise_python_error();
+    } else if (is_non_combinable(PyUnicode_AsUTF8(key.ptr()),
+                                  static_cast<size_t>(PyUnicode_GET_LENGTH(key.ptr())))) {
+      if (PyList_Check(prev)) {
+        if (PyList_Append(prev, val.ptr()) < 0)
+          nb::detail::raise_python_error();
+      } else {
+        PyObject *l = PyList_New(2);
+        if (!l)
+          nb::detail::raise_python_error();
+        Py_INCREF(prev);
+        PyList_SetItem(l, 0, prev);
+        Py_INCREF(val.ptr());
+        PyList_SetItem(l, 1, val.ptr());
+        int rc = PyDict_SetItem(dict, key.ptr(), l);
+        Py_DECREF(l);
+        if (rc < 0)
+          nb::detail::raise_python_error();
+      }
+    } else {
+      PyObject *a = PyUnicode_Concat(prev, comma.ptr());
+      PyObject *joined = a ? PyUnicode_Concat(a, val.ptr()) : nullptr;
+      Py_XDECREF(a);
+      if (!joined)
+        nb::detail::raise_python_error();
+      int rc = PyDict_SetItem(dict, key.ptr(), joined);
+      Py_DECREF(joined);
+      if (rc < 0)
+        nb::detail::raise_python_error();
+    }
+  }
+
+  return headers;
+}
+
+static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
   const bool success = (r.curl_code == CURLE_OK);
 
   const int status_code = success ? r.response_code : -1;
 
-  const auto headers =
-      py_bytes(r.request->headers.data(), r.request->headers.size());
+  // raw header bytes are only needed to rebuild the redirect chain
+  const py_bytes headers =
+      r.redirect_count > 0
+          ? py_bytes(r.request->headers.data(), r.request->headers.size())
+          : py_bytes("");
 
   const auto body =
       py_bytes(r.request->response.data(), r.request->response.size());
@@ -686,14 +930,24 @@ static py_tuple make_result_tuple(const Result &r) {
   const auto verbose_out = py_bytes(r.request->verbose_output.data(),
                                     r.request->verbose_output.size());
 
-  return nb::make_tuple(status_code, headers, body, r.url,
-                        get_http_version_from_bit(r.http_version), r.primary_ip,
-                        r.primary_port, r.local_ip, r.local_port, r.redirect_count,
-                        r.dns_time, r.connect_time, r.tls_time,
-                        r.starttransfer_time, r.redirect_time, r.download_size,
-                        r.download_speed,
-                        r.upload_size, r.upload_speed, r.elapsed,
-                        static_cast<int>(r.curl_code), curl_error, verbose_out);
+  // Final header block, parsed in C into a Headers instance.
+  py_str status_http_version("");
+  long status_code_from_headers = 0;
+  py_object parsed = nb::none();
+  if (!r.request->headers.empty()) {
+    parsed = build_headers(headers_cls, r.request->headers.data(),
+                           r.request->headers.size(), status_http_version,
+                           status_code_from_headers);
+  }
+
+  return nb::make_tuple(
+      status_code, headers, body, r.url,
+      get_http_version_from_bit(r.http_version), r.primary_ip,
+      r.primary_port, r.local_ip, r.local_port, r.redirect_count, r.dns_time,
+      r.connect_time, r.tls_time, r.starttransfer_time, r.redirect_time,
+      r.download_size, r.download_speed, r.upload_size, r.upload_speed,
+      r.elapsed, static_cast<int>(r.curl_code), curl_error, verbose_out,
+      parsed, status_http_version, status_code_from_headers);
 }
 
 static void set_future_exception(Request &request, nb::handle exc) {
@@ -708,7 +962,7 @@ static void set_future_exception(Request &request, nb::handle exc) {
 
 void RedC::complete_request_future(Result &req) {
   try {
-    auto result = make_result_tuple(req);
+    auto result = make_result_tuple(req, headers_cls_);
     req.request->future_set_result(std::move(result));
   } catch (nb::python_error &e) {
     py_object exc = nb::borrow(e.value());
@@ -1236,6 +1490,7 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
   Py_VISIT(me->loop_add_writer_.ptr());
   Py_VISIT(me->loop_remove_writer_.ptr());
   Py_VISIT(me->loop_call_later_.ptr());
+  Py_VISIT(me->headers_cls_.ptr());
 
   for (auto &entry : me->active_requests_) {
     int ret = visit_request(entry.second.get(), visit, arg);
@@ -1277,6 +1532,7 @@ int redc_tp_clear(PyObject *self) {
   steal(c->loop_add_writer_);
   steal(c->loop_remove_writer_);
   steal(c->loop_call_later_);
+  steal(c->headers_cls_);
 
   auto steal_req = [&](Request *req) {
     if (!req) {

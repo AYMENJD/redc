@@ -229,6 +229,7 @@ private:
   py_object loop_add_writer_;
   py_object loop_remove_writer_;
   py_object loop_call_later_;
+  py_object headers_cls_;
 
   py_object timer_handle_{nb::none()};
   py_object socket_event_callback_;

@@ -1,0 +1,258 @@
+import asyncio
+import gzip
+import hashlib
+
+import pytest
+
+from redc import Client, Response
+
+
+class RawServer(asyncio.Protocol):
+    """Serves one canned raw HTTP/1.1 response per connection, then closes."""
+
+    def __init__(self, payload):
+        self.payload = payload
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def data_received(self, data):
+        if b"\r\n\r\n" not in data:
+            return
+        self.transport.write(self.payload)
+        self.transport.close()
+
+
+async def serve(payload):
+    """Start a raw server for `payload`; returns its base URL."""
+    server = await asyncio.get_running_loop().create_server(
+        lambda: RawServer(payload), "127.0.0.1", 0
+    )
+    yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    server.close()
+    await server.wait_closed()
+
+
+@pytest.fixture
+async def raw_client(backend):
+    """A client without base_url, for absolute URLs served by raw TCP servers."""
+    async with Client(
+        **({"backend": "threaded"} if backend == "threaded" else {})
+    ) as c:
+        yield c
+
+
+def raw(status, headers=(), body=b""):
+    """A raw response with exactly the headers given (no Content-Length added)."""
+    head = "\r\n".join([status, *headers]) + "\r\n\r\n"
+    return head.encode("latin-1") + body
+
+
+async def test_repeated_headers_are_joined(raw_client):
+    payload = raw(
+        "HTTP/1.1 200 OK",
+        ["Content-Length: 1", "X-A: 1", "X-A: 2", "x-a: 3"],
+        b"1",
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.headers["x-a"] == "1, 2, 3"
+    assert r.headers["X-A"] == "1, 2, 3"
+
+
+async def test_repeated_set_cookie_is_a_list(raw_client):
+    payload = raw(
+        "HTTP/1.1 200 OK",
+        [
+            "Content-Length: 1",
+            "Set-Cookie: a=1; Path=/",
+            "Set-Cookie: b=2; HttpOnly",
+        ],
+        b"1",
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.headers["set-cookie"] == ["a=1; Path=/", "b=2; HttpOnly"]
+    assert r.cookies == {"a": "1", "b": "2"}
+
+
+async def test_interim_response_is_skipped(raw_client):
+    payload = (
+        b"HTTP/1.1 100 Continue\r\n\r\n"
+        b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nX-A: 1\r\n\r\n1"
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.headers["x-a"] == "1"
+    assert r.content == b"1"
+    assert len(r.history) == 1
+    assert r.history[0].status_code == 200
+
+
+async def test_header_value_whitespace(raw_client):
+    payload = raw(
+        "HTTP/1.1 200 OK",
+        [
+            "Content-Length: 1",
+            "X-Space:    padded value   ",
+            "X-Tab:\tvalue\t",
+            "X-Empty:",
+        ],
+        b"1",
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.headers["x-space"] == "padded value"
+    assert r.headers["x-tab"] == "value"
+    assert r.headers["x-empty"] == ""
+    assert r.headers.get("missing") is None
+
+
+async def test_header_name_case_and_colon_in_value(raw_client):
+    payload = raw("HTTP/1.1 200 OK", ["Content-Length: 1", "X-MiXeD: a:b:c"], b"1")
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert "x-mixed" in r.headers
+    assert r.headers["x-mixed"] == "a:b:c"
+
+
+async def test_latin1_header_bytes(raw_client):
+    payload = raw(
+        "HTTP/1.1 200 OK",
+        ["Content-Length: 1", "X-Latin: caf\xe9", "X-\xc9: v"],
+        b"1",
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.headers["x-latin"] == "café"
+    assert r.headers["x-é"] == "v"
+
+
+async def test_status_line_without_reason_phrase(raw_client):
+    payload = raw("HTTP/1.1 204", ["Content-Length: 0"])
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 204
+    assert r.content == b""
+    assert r.history[0].status_code == 204
+    assert r.history[0].http_version == "1.1"
+
+
+async def test_many_headers(raw_client):
+    headers = ["Content-Length: 1", *[f"X-H{i:03d}: value-{i}" for i in range(120)]]
+    async for url in serve(raw("HTTP/1.1 200 OK", headers, b"1")):
+        r = await raw_client.get(url)
+
+    assert len(r.headers) == 121
+    assert r.headers["x-h119"] == "value-119"
+
+
+async def test_truncated_body_is_reported(raw_client):
+    """Content-Length larger than what the server sends -> curl error 18."""
+    payload = raw("HTTP/1.1 200 OK", ["Content-Length: 1000"], b"0123456789")
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == -1
+    assert r.curl_code == 18
+    assert r.headers == {"content-length": "1000"}
+    assert r.content == b"0123456789"
+
+
+async def test_decoded_body_larger_than_content_length(raw_client):
+    """A gzip body decodes to more bytes than Content-Length announces."""
+    original = b"y" * 100000
+    compressed = gzip.compress(original)
+    payload = raw(
+        "HTTP/1.1 200 OK",
+        ["Content-Encoding: gzip", f"Content-Length: {len(compressed)}"],
+        compressed,
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.content == original
+    assert hashlib.md5(r.content).hexdigest() == hashlib.md5(original).hexdigest()
+
+
+async def test_chunked_body(raw_client):
+    payload = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.content == b"hello world"
+
+
+async def test_head_request_has_no_body(raw_client):
+    payload = raw("HTTP/1.1 200 OK", ["Content-Length: 16384"], b"x" * 16384)
+    async for url in serve(payload):
+        r = await raw_client.head(url)
+
+    assert r.status_code == 200
+    assert r.content == b""
+    assert r.headers["content-length"] == "16384"
+
+
+async def test_history_of_final_response(client, server_url):
+    r = await client.get("/get")
+
+    assert len(r.history) == 1
+    assert r.history[0].status_code == 200
+    assert r.history[0].http_version == r.http_version
+    assert r.history[0].url is None
+    assert r.history[0].headers is r.headers
+
+
+async def test_history_of_redirects(client):
+    r = await client.get("/redirect/3")
+
+    assert r.status_code == 200
+    assert r.redirect_count == 3
+    assert [h.status_code for h in r.history] == [302, 302, 302]
+    # httpbin: /redirect/3 -> /relative-redirect/2 -> /relative-redirect/1 -> /get
+    assert [h.url for h in r.history][-1].endswith("/get")
+    assert all(h.headers is not r.headers for h in r.history)
+
+
+async def test_response_from_raw_header_bytes():
+    """`Response` still parses a raw header block (the pre-parsed fast path is optional)."""
+    fields = [None] * 23  # the 23-element result tuple of redc_ext.request()
+    fields[0] = 200  # status_code
+    fields[1] = (
+        b"HTTP/1.1 200 OK\r\nX-A: 1\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\n\r\n"
+    )
+    fields[2] = b"body"  # response
+    fields[3] = "http://example.com/"  # url
+    fields[4] = "1.1"  # http_version
+    fields[5] = "127.0.0.1"  # primary_ip
+    fields[6] = 80  # primary_port
+    fields[7] = "127.0.0.1"  # local_ip
+    fields[8] = 40000  # local_port
+    fields[9] = 0  # redirect_count
+    fields[19] = 10  # elapsed
+    fields[20] = 0  # curl_code
+    fields[21] = ""  # curl_error_message
+    fields[22] = b""  # verbose_output
+
+    r = Response(*fields)
+
+    assert r.content == b"body"
+    assert r.headers["x-a"] == "1"
+    assert r.headers["set-cookie"] == ["a=1", "b=2"]
+    assert r.history[0].status_code == 200
+    assert r.history[0].http_version == "1.1"
+    assert r.elapsed == pytest.approx(10 / 1_000_000)
