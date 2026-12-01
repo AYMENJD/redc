@@ -128,7 +128,8 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
            const long &pool_min_size, const long &pool_max_size,
            const bool &threaded)
     : session_enabled_(persist_cookies), threaded_mode_(threaded),
-      handle_pool_(pool_max_size), queue_(pool_max_size) {
+      handle_pool_(pool_max_size), queue_(pool_max_size),
+      result_queue_(64) {
   {
     acq_gil gil;
     if (!gil.is_valid()) {
@@ -155,6 +156,8 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
           [this](int fd, int action) { this->on_socket_event(fd, action); });
       timer_event_callback_ =
           nb::cpp_function([this]() { this->on_timer_event(); });
+    } else {
+      drain_callback_ = nb::cpp_function([this]() { this->drain_completed(); });
     }
   }
 
@@ -231,6 +234,8 @@ CURL *RedC::create_handle() {
 }
 
 CURL *RedC::get_handle() {
+  // Handles are recycled from the worker thread and from Python threads.
+  std::lock_guard<std::mutex> lock(handle_pool_mutex_);
   CURL *easy = nullptr;
   if (handle_pool_.try_dequeue(easy)) {
     curl_easy_reset(easy);
@@ -243,6 +248,7 @@ CURL *RedC::get_handle() {
 }
 
 void RedC::release_handle(CURL *easy) {
+  std::lock_guard<std::mutex> lock(handle_pool_mutex_);
   if (handle_pool_.size_approx() >= pool_max_size_) {
     curl_easy_cleanup(easy);
     return;
@@ -1150,7 +1156,9 @@ py_object RedC::request(const char *method, const char *url,
 
     if (threaded_mode_) {
       queue_.enqueue(PendingRequest{easy, std::move(req)});
-      curl_multi_wakeup(multi_handle_);
+      if (polling_.load(std::memory_order_seq_cst)) {
+        curl_multi_wakeup(multi_handle_);
+      }
     } else {
       CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
       if (mcurl_code != CURLM_OK) {
@@ -1169,15 +1177,58 @@ py_object RedC::request(const char *method, const char *url,
   }
 }
 
+// Runs on the worker thread. Completed transfers are handed to the event loop
+// through result_queue_ + one pre-bound callback (no per-batch closure).
 void RedC::worker_loop() {
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>> active;
   active.reserve(pool_max_size_);
 
-  std::vector<Result> result_batch;
+  // Move finished transfers into completed_batch_. Pure C++ state, no GIL needed.
+  auto collect = [&]() {
+    bool any = false;
+    CURLMsg *msg;
+    int msgs_left;
+    while ((msg = curl_multi_info_read(multi_handle_, &msgs_left))) {
+      if (msg->msg == CURLMSG_DONE) {
+        CURL *easy = msg->easy_handle;
+        CURLcode curl_code = msg->data.result;
+        curl_multi_remove_handle(multi_handle_, easy);
+
+        auto it = active.find(easy);
+        if (it != active.end()) {
+          completed_batch_.push_back(
+              create_result(easy, curl_code, std::move(it->second)));
+          active.erase(it);
+        }
+        release_handle(easy);
+        any = true;
+      }
+    }
+    return any;
+  };
+
+  // Schedule completion of the batch on the event loop.
+  auto deliver = [&]() {
+    if (completed_batch_.empty()) {
+      return;
+    }
+
+    acq_gil gil;
+    if (gil.is_valid()) {
+      result_queue_.enqueue(std::move(completed_batch_));
+      completed_batch_.clear();
+      try {
+        loop_call_soon_threadsafe_(drain_callback_);
+      } catch (...) {
+      }
+    } else {
+      completed_batch_.clear();
+    }
+  };
 
   while (running_) {
-    bool added_any = false;
     PendingRequest pending;
+    bool added_any = false;
 
     while (queue_.try_dequeue(pending)) {
       CURL *easy = pending.easy;
@@ -1206,98 +1257,54 @@ void RedC::worker_loop() {
 
     if (added_any) {
       curl_multi_perform(multi_handle_, &still_running_);
+      // A transfer can complete inside this very call (file://, immediate
+      // errors). Deliver it now instead of after the next poll.
+      if (collect()) {
+        deliver();
+      }
     }
 
     long timeout_ms = -1;
     curl_multi_timeout(multi_handle_, &timeout_ms);
+    // curl_multi_poll() rejects negative timeouts (returns at once). When curl
+    // has no timer: idle -> block until the next enqueue()/close() wakes us via
+    // curl_multi_wakeup(); transfers in flight -> keep the 100ms safety net.
+    if (timeout_ms < 0 || timeout_ms > MAX_POLL_MS) {
+      timeout_ms = active.empty() ? MAX_POLL_MS : 100;
+    }
 
-    if (timeout_ms < 0 || (active.empty() && !added_any)) {
-      timeout_ms = 100;
+    // Publish "about to block" *before* re-checking the queue, so an enqueue()
+    // either sees polling_ == true and wakes us, or we see its item here.
+    polling_.store(true, std::memory_order_seq_cst);
+    if (queue_.size_approx() > 0) {
+      polling_.store(false, std::memory_order_seq_cst);
+      continue;
     }
 
     int numfds = 0;
     curl_multi_poll(multi_handle_, nullptr, 0, static_cast<int>(timeout_ms),
                     &numfds);
+    polling_.store(false, std::memory_order_seq_cst);
 
     if (!running_) {
       break;
     }
 
     curl_multi_perform(multi_handle_, &still_running_);
-
-    CURLMsg *msg;
-    int msgs_left;
-    bool had_completed = false;
-    while ((msg = curl_multi_info_read(multi_handle_, &msgs_left))) {
-      if (msg->msg == CURLMSG_DONE) {
-        CURL *easy = msg->easy_handle;
-        CURLcode curl_code = msg->data.result;
-        curl_multi_remove_handle(multi_handle_, easy);
-
-        auto it = active.find(easy);
-        if (it != active.end()) {
-          result_batch.push_back(
-              create_result(easy, curl_code, std::move(it->second)));
-          active.erase(it);
-        }
-        release_handle(easy);
-        had_completed = true;
-      }
-    }
-
-    if (had_completed) {
-      acq_gil gil;
-      if (gil.is_valid()) {
-        loop_call_soon_threadsafe_(nb::cpp_function(
-            [this, batch = std::make_unique<std::vector<Result>>(
-                       std::move(result_batch))]() {
-              for (auto &req : *batch) {
-                this->complete_request_future(req);
-              }
-            }));
-      }
-      result_batch.clear();
+    if (collect()) {
+      deliver();
     }
   }
 
   curl_multi_perform(multi_handle_, &still_running_);
-
-  CURLMsg *msg;
-  int msgs_left;
-  bool had_completed_final = false;
-  while ((msg = curl_multi_info_read(multi_handle_, &msgs_left))) {
-    if (msg->msg == CURLMSG_DONE) {
-      CURL *easy = msg->easy_handle;
-      CURLcode curl_code = msg->data.result;
-      curl_multi_remove_handle(multi_handle_, easy);
-
-      auto it = active.find(easy);
-      if (it != active.end()) {
-        result_batch.push_back(
-            create_result(easy, curl_code, std::move(it->second)));
-        active.erase(it);
-      }
-      release_handle(easy);
-      had_completed_final = true;
-    }
-  }
-
-  acq_gil gil;
-  if (gil.is_valid() && had_completed_final) {
-    loop_call_soon_threadsafe_(
-        nb::cpp_function([this, batch = std::make_unique<std::vector<Result>>(
-                                    std::move(result_batch))]() {
-          for (auto &req : *batch) {
-            this->complete_request_future(req);
-          }
-        }));
-    result_batch.clear();
-  }
+  collect();
+  deliver();
 
   for (auto &[easy, request] : active) {
     curl_multi_remove_handle(multi_handle_, easy);
     curl_easy_cleanup(easy);
 
+    acq_gil gil;
     if (gil.is_valid()) {
       try {
         loop_call_soon_threadsafe_(
@@ -1309,6 +1316,16 @@ void RedC::worker_loop() {
     }
   }
   active.clear();
+}
+
+// Event loop thread: complete every finished transfer handed over by the worker.
+void RedC::drain_completed() {
+  std::vector<Result> batch;
+  while (result_queue_.try_dequeue(batch)) {
+    for (auto &req : batch) {
+      complete_request_future(req);
+    }
+  }
 }
 
 void RedC::CHECK_RUNNING() {
@@ -1489,6 +1506,7 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
   Py_VISIT(me->loop_create_future_.ptr());
   Py_VISIT(me->socket_event_callback_.ptr());
   Py_VISIT(me->timer_event_callback_.ptr());
+  Py_VISIT(me->drain_callback_.ptr());
   Py_VISIT(me->process_events_callback_.ptr());
   Py_VISIT(me->timer_handle_.ptr());
   Py_VISIT(me->loop_add_reader_.ptr());
@@ -1531,6 +1549,7 @@ int redc_tp_clear(PyObject *self) {
   steal(c->loop_create_future_);
   steal(c->socket_event_callback_);
   steal(c->timer_event_callback_);
+  steal(c->drain_callback_);
   steal(c->process_events_callback_);
   steal(c->timer_handle_);
   steal(c->loop_add_reader_);

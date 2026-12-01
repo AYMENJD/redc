@@ -1,6 +1,8 @@
 import asyncio
 import gzip
 import hashlib
+import time
+from pathlib import Path
 
 import pytest
 
@@ -256,3 +258,17 @@ async def test_response_from_raw_header_bytes():
     assert r.history[0].status_code == 200
     assert r.history[0].http_version == "1.1"
     assert r.elapsed == pytest.approx(10 / 1_000_000)
+
+
+async def test_transfer_without_network_completes_promptly(raw_client):
+    """file:// transfers finish inside curl_multi_perform(); they must not wait for a poll."""
+    url = Path(__file__).as_uri()
+    start = time.perf_counter()
+    for _ in range(20):
+        r = await raw_client.get(url)
+    elapsed = time.perf_counter() - start
+
+    assert r.curl_code == 0
+    assert b"test_transfer_without_network_completes_promptly" in r.content
+    # took ~100 ms per request (2 s) when the result waited for the idle poll
+    assert elapsed < 1.5

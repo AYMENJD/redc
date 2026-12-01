@@ -145,7 +145,7 @@ class Client:
             pool_max_size (``int``, *optional*):
                 The maximum number of reusable request handles to retain in the pool.
                 Excess handles created during high concurrency are destroyed rather than recycled.
-                Default is ``2048``
+                Default is ``512``
 
             backend (``threaded`` | ``asyncio``, *optional*):
                 Selects the execution backend used by RedC.

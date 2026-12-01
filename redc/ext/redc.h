@@ -42,6 +42,8 @@ constexpr size_t MAX_RESPONSE_SIZE =
     16 * 1024 * 1024; // 16MB, max response size for non streamed responses
 constexpr size_t UNKNOWN_BODY_INITIAL = 32 * 1024; // first block when no Content-Length
 
+constexpr long MAX_POLL_MS = 3600 * 1000; // worker poll ceiling (idle)
+
 constexpr bool isNullOrEmpty(const char *str) { return !str || !*str; }
 
 class RequestBuilder;
@@ -261,6 +263,7 @@ private:
   static void share_unlock_cb(CURL *handle, curl_lock_data data, RedC *self);
 
   void worker_loop();
+  void drain_completed();
   void CHECK_RUNNING();
 
   CURL *create_handle();
@@ -301,6 +304,7 @@ private:
   py_object timer_handle_{nb::none()};
   py_object socket_event_callback_;
   py_object timer_event_callback_;
+  py_object drain_callback_;
   py_object process_events_callback_;
 
   CURLM *multi_handle_{nullptr};
@@ -308,8 +312,11 @@ private:
 
   std::thread worker_thread_;
   std::mutex share_mutex_;
+  std::mutex handle_pool_mutex_;
   moodycamel::ReaderWriterQueue<CURL *> handle_pool_;
   moodycamel::ReaderWriterQueue<PendingRequest> queue_;
+  moodycamel::ReaderWriterQueue<std::vector<Result>> result_queue_;
+  std::atomic<bool> polling_{false};
 
   bool process_scheduled_{false};
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>>
