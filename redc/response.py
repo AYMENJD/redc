@@ -60,6 +60,7 @@ class Response:
         parsed_headers: Headers | None = None,
         status_http_version: str = "",
         status_code_from_headers: int = 0,
+        trailer_bytes: bytes = b"",
         raise_for_status: bool = False,
     ):
         """Represents an HTTP response of RedC"""
@@ -69,6 +70,8 @@ class Response:
 
         self.__history = None
         self.__raw_headers = b""
+        self.__trailers = None
+        self.__trailer_bytes = b""
         self.__hist_http_version = ""
         self.__hist_status_code = 0
 
@@ -79,16 +82,20 @@ class Response:
             self.__raw_headers = headers
             self.__hist_http_version = status_http_version
             self.__hist_status_code = status_code_from_headers
+            self.__trailer_bytes = trailer_bytes
         else:
             self.headers = None
             """HTTP response headers"""
 
+            self.__trailer_bytes = b""
             if headers:
                 if redirect_count > 0:
                     self.history = Headers.parse_history(headers)
                     self.headers = self.history.pop(-1).headers
                 else:
-                    last = Headers.parse_last_header(headers)
+                    # raw block of an older extension: trailers may follow the headers
+                    block, self.__trailer_bytes = Headers.split_trailers(headers)
+                    last = Headers.parse_last_header(block)
                     self.headers = last.headers
                     self.history = [last]
 
@@ -255,6 +262,17 @@ class Response:
                 status_code=self.__hist_status_code,
             )
         ]
+
+    @property
+    def trailers(self) -> Headers | None:
+        """HTTP trailers received after the body (parsed on first access; ``None`` when there is no HTTP response)"""
+        if self.headers is None:
+            return None
+
+        if self.__trailers is None:
+            self.__trailers = Headers.parse_trailers(self.__trailer_bytes)
+
+        return self.__trailers
 
     @property
     def cookies(self) -> dict[str, str]:

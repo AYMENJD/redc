@@ -12,6 +12,8 @@ if response:
 
 `url` is the final URL after redirects. `http_version` is the version that was used (`"1.1"`, `"2"`, `"3"`), which can be lower than the one you asked for. `history` is the redirect chain. `redirect_count` is its length. `cookies` is the `Set-Cookie` values from that chain. The last write wins for a repeated name.
 
+`trailers` are headers the server sent after the body, which some servers use for a checksum computed while streaming. It is a `Headers` object like `headers`. Most responses have none, so it is empty. It is `None` when there was no HTTP response.
+
 ## Where it connected
 
 | Field | Meaning |

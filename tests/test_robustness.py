@@ -1,0 +1,141 @@
+import asyncio
+
+import pytest
+
+from redc import Client, Response
+from redc.utils import Headers
+
+
+
+class RawServer(asyncio.Protocol):
+    """Serves canned raw HTTP/1.1 responses, one per connection (last one repeats), then closes."""
+
+    def __init__(self, payloads):
+        self.payloads = payloads  # shared, so tests can fill placeholders in later
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def data_received(self, data):
+        if b"\r\n\r\n" not in data:
+            return
+        payload = self.payloads.pop(0) if len(self.payloads) > 1 else self.payloads[0]
+        self.transport.write(payload)
+        self.transport.close()
+
+
+async def serve(payloads):
+    if isinstance(payloads, bytes):
+        payloads = [payloads]
+    server = await asyncio.get_running_loop().create_server(
+        lambda: RawServer(payloads), "127.0.0.1", 0
+    )
+    yield f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    server.close()
+    await server.wait_closed()
+
+
+@pytest.fixture
+async def raw_client(backend):
+    """A client without base_url, for absolute URLs served by raw TCP servers."""
+    async with Client(
+        **({"backend": "threaded"} if backend == "threaded" else {})
+    ) as c:
+        yield c
+
+
+# ---------------------------------------------------------------- trailers
+CHUNKED_WITH_TRAILER = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: abc\r\n"
+    b"Transfer-Encoding: chunked\r\nTrailer: X-Checksum\r\n\r\n"
+    b'7\r\n{"a":1}\r\n0\r\nX-Checksum: deadbeef\r\n\r\n'
+)
+
+
+async def test_trailers_do_not_replace_headers(raw_client):
+    async for url in serve(CHUNKED_WITH_TRAILER):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.content == b'{"a":1}'
+    assert r.headers == {
+        "content-type": "application/json",
+        "x-request-id": "abc",
+        "transfer-encoding": "chunked",
+        "trailer": "X-Checksum",
+    }
+    assert r.trailers == {"x-checksum": "deadbeef"}
+    assert r.history[0].http_version == "1.1"
+    assert r.history[0].status_code == 200
+
+
+async def test_several_trailers(raw_client):
+    payload = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        b"2\r\nok\r\n0\r\nX-A: 1\r\nX-B: 2\r\nX-A: 3\r\n\r\n"
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.headers == {"transfer-encoding": "chunked"}
+    assert r.trailers == {"x-a": "1, 3", "x-b": "2"}
+    assert r.trailers is r.trailers
+
+
+async def test_no_trailers(raw_client):
+    payload = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.trailers is not None
+    assert len(r.trailers) == 0
+    assert isinstance(r.trailers, Headers)
+
+
+async def test_trailers_after_redirect(raw_client):
+    payloads = [None, CHUNKED_WITH_TRAILER]
+    async for url in serve(payloads):
+        payloads[0] = (
+            b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nLocation: "
+            + url.encode()
+            + b"/final\r\n\r\n"
+        )
+        r = await raw_client.get(url + "/start")
+
+    assert r.status_code == 200, r.curl_error_message
+    assert r.redirect_count == 1
+    assert [h.status_code for h in r.history] == [302]
+    assert r.headers["content-type"] == "application/json"
+    assert r.trailers == {"x-checksum": "deadbeef"}
+
+
+async def test_trailers_none_without_http_response(raw_client):
+    r = await raw_client.get("http://127.0.0.1:1/")  # connection refused
+
+    assert r.status_code == -1
+    assert r.headers is None
+    assert r.trailers is None
+
+
+async def test_response_from_raw_header_bytes_with_trailers():
+    """Older extensions hand the whole header block over: trailers follow the final response."""
+    fields = [None] * 23
+    fields[0] = 200
+    fields[1] = (
+        CHUNKED_WITH_TRAILER.split(b"\r\n\r\n", 1)[0]
+        + b"\r\n\r\nX-Checksum: deadbeef\r\n"
+    )
+    fields[2] = b'{"a":1}'
+    fields[3] = "http://example.com/"
+    fields[4] = "1.1"
+    fields[9] = 0
+    fields[19] = 1
+    fields[20] = 0
+    fields[21] = ""
+    fields[22] = b""
+
+    r = Response(*fields)
+
+    assert r.headers["content-type"] == "application/json"
+    assert r.headers["trailer"] == "X-Checksum"
+    assert r.trailers == {"x-checksum": "deadbeef"}

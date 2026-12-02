@@ -958,7 +958,8 @@ static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
       r.connect_time, r.tls_time, r.starttransfer_time, r.redirect_time,
       r.download_size, r.download_speed, r.upload_size, r.upload_speed,
       r.elapsed, static_cast<int>(r.curl_code), curl_error, verbose_out,
-      parsed, status_http_version, status_code_from_headers);
+      parsed, status_http_version, status_code_from_headers,
+      py_bytes(r.request->trailers.data(), r.request->trailers.size()));
 }
 
 static void set_future_exception(Request &request, nb::handle exc) {
@@ -1430,7 +1431,29 @@ size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems,
 size_t RedC::header_callback(char *buffer, size_t size, size_t nitems,
                              Request *clientp) {
   size_t total_size = size * nitems;
+  const bool blank = (total_size == 2 && buffer[0] == '\r' && buffer[1] == '\n');
+
+  if (clientp->saw_header_end) {
+    // After the blank line that ends a response's headers, libcurl delivers
+    // either the next response of the chain (redirect, 1xx: starts with "HTTP/")
+    // or the trailers of the finished one. Keep trailers out of `headers`.
+    if (total_size >= 5 && memcmp(buffer, "HTTP/", 5) == 0) {
+      clientp->saw_header_end = false;
+    } else if (!blank) {
+      clientp->trailers.insert(clientp->trailers.end(), buffer,
+                               buffer + total_size);
+      return total_size;
+    } else {
+      return total_size;
+    }
+  }
+
   clientp->headers.insert(clientp->headers.end(), buffer, buffer + total_size);
+
+  if (blank) {
+    clientp->saw_header_end = true;
+  }
+
   return total_size;
 }
 

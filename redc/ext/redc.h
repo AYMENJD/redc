@@ -89,6 +89,9 @@ struct Request {
 
   std::vector<char> response; // accumulation buffer (threaded backend / unknown length)
 
+  std::vector<char> trailers; // trailers arrive after the body, not with the headers
+  bool saw_header_end{false}; // blank line that ends a response's headers was seen
+
   // Direct path (asyncio backend, GIL held): libcurl's data is written straight
   // into the final PyBytes object -> one allocation, one copy per response.
   py_object body_obj;
