@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from functools import lru_cache
 from types import TracebackType
 from typing import Any, BinaryIO, Callable, Literal, overload
 
@@ -305,7 +304,6 @@ class Client:
         return self.__default_headers
 
     @property
-    @lru_cache
     def curl_version(self) -> str:
         """Return current installed curl version info"""
 

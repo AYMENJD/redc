@@ -272,3 +272,30 @@ async def test_transfer_without_network_completes_promptly(raw_client):
     assert b"test_transfer_without_network_completes_promptly" in r.content
     # took ~100 ms per request (2 s) when the result waited for the idle poll
     assert elapsed < 1.5
+
+
+async def test_reading_properties_does_not_keep_response_alive(client):
+    """`reason` / `links` used to be wrapped in a global lru_cache that retained
+    the last response (and its body) forever."""
+    import gc
+    import weakref
+
+    r = await client.get(
+        "/response-headers?Link=<https://example.com/next>;%20rel=%22next%22"
+    )
+    assert r.reason == "OK"
+    assert r.links[0]["rel"] == "next"
+    ref = weakref.ref(r)
+    del r
+    gc.collect()
+
+    assert ref() is None
+
+
+async def test_links_are_parsed_once_per_response(client):
+    r = await client.get(
+        "/response-headers?Link=<https://example.com/a>;%20rel=%22first%22"
+    )
+
+    assert r.links is r.links
+    assert r.links == [{"url": "https://example.com/a", "rel": "first"}]

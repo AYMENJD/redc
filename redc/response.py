@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cached_property
 from typing import Any
 
 from .codes import HTTPStatus
@@ -195,8 +195,7 @@ class Response:
         """Returns the raw response content"""
         return self.__response
 
-    @property
-    @lru_cache(1)
+    @cached_property
     def links(self) -> list[dict[str, str]] | None:
         """Returns the parsed Link HTTP header
 
@@ -211,7 +210,6 @@ class Response:
             return parse_link_header(link_header)
 
     @property
-    @lru_cache(1)
     def reason(self) -> str:
         """Returns the reason phrase for the HTTP status code"""
 
