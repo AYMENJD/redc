@@ -44,6 +44,11 @@ async def raw_client(backend):
         yield c
 
 
+class FailingStream:
+    def readinto(self, buffer):
+        raise OSError("disk on fire")
+
+
 # ---------------------------------------------------------------- trailers
 CHUNKED_WITH_TRAILER = (
     b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Request-Id: abc\r\n"
@@ -139,3 +144,17 @@ async def test_response_from_raw_header_bytes_with_trailers():
     assert r.headers["content-type"] == "application/json"
     assert r.headers["trailer"] == "X-Checksum"
     assert r.trailers == {"x-checksum": "deadbeef"}
+
+
+# ------------------------------------------------------- callback exceptions
+async def test_upload_stream_error_is_raised(raw_client):
+    """The exception used to unwind through libcurl: hung on asyncio, aborted the process on threaded."""
+    async for url in serve(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"):
+        with pytest.raises(OSError, match="disk on fire"):
+            await raw_client.post(url, data=FailingStream())
+
+
+async def test_multipart_stream_error_is_raised(raw_client):
+    async for url in serve(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"):
+        with pytest.raises(OSError, match="disk on fire"):
+            await raw_client.post(url, files={"file": ("a.bin", FailingStream())})

@@ -377,7 +377,7 @@ void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part,
 
   } else if (nb::hasattr(content, "readinto")) {
     req->mime_streams.emplace_back(
-        MimeStream{nb::borrow<py_object>(content), content.attr("readinto")});
+        MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req});
 
     MimeStream *stream = &req->mime_streams.back();
 

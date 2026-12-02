@@ -477,17 +477,22 @@ int RedC::socket_callback(CURL *e, curl_socket_t s, int what, void *userp,
       return 0;
     }
 
-    if (state) {
-      if (state->poll_what & CURL_POLL_IN) {
-        self->loop_remove_reader_(s);
+    try {
+      if (state) {
+        if (state->poll_what & CURL_POLL_IN) {
+          self->loop_remove_reader_(s);
+        }
+        if (state->poll_what & CURL_POLL_OUT) {
+          self->loop_remove_writer_(s);
+        }
+        delete state;
       }
-      if (state->poll_what & CURL_POLL_OUT) {
-        self->loop_remove_writer_(s);
-      }
-      delete state;
-    }
 
-    self->pending_socket_changes_.erase(s);
+      self->pending_socket_changes_.erase(s);
+    } catch (nb::python_error &e) {
+      // e.g. the loop is closed: report, but never unwind through libcurl
+      e.discard_as_unraisable("RedC.socket_callback");
+    }
     return 0;
   }
 
@@ -973,6 +978,12 @@ static void set_future_exception(Request &request, nb::handle exc) {
 }
 
 void RedC::complete_request_future(Result &req) {
+  if (req.request->error_value.is_valid()) {
+    // A user callback raised: surface the original exception.
+    set_future_exception(*req.request, req.request->error_value);
+    return;
+  }
+
   try {
     auto result = make_result_tuple(req, headers_cls_);
     req.request->future_set_result(std::move(result));
@@ -1398,16 +1409,41 @@ void RedC::CHECK_RUNNING() {
   }
 }
 
+// A Python exception raised inside a libcurl callback must never unwind through
+// libcurl's C frames: that leaves the transfer hanging (asyncio backend) or
+// aborts the process (worker thread). Save it and re-raise it to the caller.
+static void record_python_error(Request *req, nb::python_error &e) {
+  e.restore();
+  PyObject *type, *value, *traceback;
+  PyErr_Fetch(&type, &value, &traceback);
+  PyErr_NormalizeException(&type, &value, &traceback);
+  if (traceback && value) {
+    PyException_SetTraceback(value, traceback);
+  }
+  Py_XDECREF(type);
+  Py_XDECREF(traceback);
+  if (value) {
+    req->error_value = nb::steal<py_object>(value);
+  } else {
+    PyErr_Clear();
+  }
+}
+
 size_t RedC::read_callback(char *buffer, size_t size, size_t nitems,
                            Request *clientp) {
   acq_gil gil;
   if (!gil.is_valid() || clientp->body_stream.is_none()) {
-    return 0; // abort transfer
+    return 0; // end of input
   }
 
-  auto memview = mv_from_buffer(buffer, size * nitems);
-  auto result = clientp->body_stream_readinto(memview);
-  return nb::cast<curl_off_t>(result);
+  try {
+    auto memview = mv_from_buffer(buffer, size * nitems);
+    auto result = clientp->body_stream_readinto(memview);
+    return nb::cast<curl_off_t>(result);
+  } catch (nb::python_error &e) {
+    record_python_error(clientp, e);
+    return CURL_READFUNC_ABORT;
+  }
 }
 
 size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems,
@@ -1423,6 +1459,11 @@ size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems,
     auto memview = mv_from_buffer(buffer, size * nitems);
     auto result = stream->readinto(memview);
     return nb::cast<size_t>(result);
+  } catch (nb::python_error &e) {
+    if (stream->request) {
+      record_python_error(stream->request, e);
+    }
+    return CURL_READFUNC_ABORT;
   } catch (...) {
     return CURL_READFUNC_ABORT;
   }
@@ -1572,6 +1613,7 @@ static int visit_request(Request *req, visitproc visit, void *arg) {
   Py_VISIT(req->body_stream.ptr());
   Py_VISIT(req->body_stream_readinto.ptr());
   Py_VISIT(req->raw_data.ptr());
+  Py_VISIT(req->error_value.ptr());
   Py_VISIT(req->body_obj.ptr());
   for (auto &ms : req->mime_streams) {
     Py_VISIT(ms.stream.ptr());

@@ -12,6 +12,8 @@ await client.post("/upload", files={"file": ("notes.txt", data, "text/plain")})
 
 `json` encodes the value and sets `Content-Type: application/json`. `data` is a raw `bytes` or `str` body. `files` is a multipart upload. A file value is bytes, or a tuple `(filename, file, content_type)`. The file object can be a `BytesIO`.
 
+A file object can be anything with `readinto`. It is streamed as it is read. If it raises, that exception is raised to you and the upload stops.
+
 Do not pass `json` and `data` on the same call.
 
 ## Headers, query, cookies

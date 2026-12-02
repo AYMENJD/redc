@@ -48,9 +48,12 @@ constexpr bool isNullOrEmpty(const char *str) { return !str || !*str; }
 
 class RequestBuilder;
 
+struct Request;
+
 struct MimeStream {
   py_object stream;
   py_object readinto;
+  Request *request{nullptr};
 };
 
 struct Request {
@@ -99,6 +102,7 @@ struct Request {
   size_t body_cap{0};
   bool body_direct{false};
   bool direct_ok{false}; // asyncio backend: callbacks run with the GIL held
+  py_object error_value; // exception raised in a user callback, re-raised to the caller
 
   // Appends a chunk. Returns false when the response would exceed MAX_RESPONSE_SIZE.
   bool append_body(const char *data, size_t n) {
