@@ -294,6 +294,8 @@ private:
   std::atomic<bool> running_{false};
   int still_running_{0};
   long buffer_size_;
+  // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
+  std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;
   long pool_max_size_;
   bool threaded_mode_;

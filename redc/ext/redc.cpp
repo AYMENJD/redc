@@ -127,7 +127,8 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
            const long &max_idle_connections, const long &max_concurrent_streams,
            const long &pool_min_size, const long &pool_max_size,
            const bool &threaded)
-    : session_enabled_(persist_cookies), threaded_mode_(threaded),
+    : alive_(std::make_shared<std::atomic<bool>>(true)),
+      session_enabled_(persist_cookies), threaded_mode_(threaded),
       handle_pool_(pool_max_size), queue_(pool_max_size),
       result_queue_(64) {
   {
@@ -155,7 +156,11 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
       timer_event_callback_ =
           nb::cpp_function([this]() { this->on_timer_event(); });
     } else {
-      drain_callback_ = nb::cpp_function([this]() { this->drain_completed(); });
+      drain_callback_ = nb::cpp_function([this, alive = alive_]() {
+        if (alive->load(std::memory_order_acquire)) {
+          this->drain_completed();
+        }
+      });
     }
   }
 
@@ -218,7 +223,13 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
   }
 }
 
-RedC::~RedC() { this->close(); }
+RedC::~RedC() {
+  // Nobody can still be awaiting a request of a client that is being destroyed
+  // (those coroutines would keep the client alive). Results handed to the loop
+  // from now on are dropped instead of run against a freed object.
+  alive_->store(false, std::memory_order_release);
+  this->close();
+}
 
 bool RedC::is_running() { return running_; }
 
@@ -263,7 +274,15 @@ void RedC::close() {
   if (threaded_mode_) {
     if (worker_thread_.joinable()) {
       curl_multi_wakeup(multi_handle_);
+      // On its way out the worker takes the GIL to hand over results or to
+      // release the Python objects it owns. Joining while holding the GIL
+      // deadlocks (or aborts at interpreter shutdown), so release it for the
+      // duration of the join.
+      PyThreadState *gil = PyGILState_Check() ? PyEval_SaveThread() : nullptr;
       worker_thread_.join();
+      if (gil) {
+        PyEval_RestoreThread(gil);
+      }
     }
   } else {
     acq_gil gil;
@@ -1258,6 +1277,37 @@ void RedC::worker_loop() {
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>> active;
   active.reserve(pool_max_size_);
 
+
+  // Interpreter is shutting down: Python references can no longer be released
+  // safely, and destroying them without the GIL crashes. Leak them instead; the
+  // process is exiting anyway.
+  auto abandon = [&](Request *req) {
+    if (!req) {
+      return;
+    }
+    static auto *graveyard = new std::vector<py_object>(); // never freed
+    auto keep = [&](py_object &o) {
+      if (o.is_valid()) {
+        graveyard->push_back(std::move(o));
+      }
+    };
+    keep(req->future);
+    keep(req->future_set_result);
+    keep(req->future_set_exception);
+    keep(req->loop);
+    keep(req->stream_callback);
+    keep(req->progress_callback);
+    keep(req->body_stream);
+    keep(req->body_stream_readinto);
+    keep(req->raw_data);
+    keep(req->body_obj);
+    keep(req->error_value);
+    for (auto &ms : req->mime_streams) {
+      keep(ms.stream);
+      keep(ms.readinto);
+    }
+  };
+
   // Move finished transfers into completed_batch_. Pure C++ state, no GIL needed.
   auto collect = [&]() {
     bool any = false;
@@ -1288,16 +1338,28 @@ void RedC::worker_loop() {
       return;
     }
 
-    acq_gil gil;
-    if (gil.is_valid()) {
-      result_queue_.enqueue(std::move(completed_batch_));
-      completed_batch_.clear();
-      try {
-        loop_call_soon_threadsafe_(drain_callback_);
-      } catch (...) {
+    if (Py_IsFinalizing()) {
+      for (auto &r : completed_batch_) {
+        abandon(r.request.get());
       }
-    } else {
       completed_batch_.clear();
+      return;
+    }
+
+    acq_gil gil;
+    if (!gil.is_valid()) {
+      for (auto &r : completed_batch_) {
+        abandon(r.request.get());
+      }
+      completed_batch_.clear();
+      return;
+    }
+
+    result_queue_.enqueue(std::move(completed_batch_));
+    completed_batch_.clear();
+    try {
+      loop_call_soon_threadsafe_(drain_callback_);
+    } catch (...) {
     }
   };
 
@@ -1310,16 +1372,25 @@ void RedC::worker_loop() {
 
       const CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
       if (mcurl_code != CURLM_OK) {
-        acq_gil gil;
-        if (gil.is_valid()) {
-          loop_call_soon_threadsafe_(nb::cpp_function(
-              [request = std::move(pending.request), mcurl_code]() {
-                const char *err = curl_multi_strerror(mcurl_code);
+        if (Py_IsFinalizing()) {
+          abandon(pending.request.get());
+        } else {
+          acq_gil gil;
+          if (gil.is_valid()) {
+            try {
+              loop_call_soon_threadsafe_(nb::cpp_function(
+                  [request = std::move(pending.request), mcurl_code]() {
+                    const char *err = curl_multi_strerror(mcurl_code);
 
-                request->future_set_exception(std::runtime_error(
-                    "CURLM " + std::to_string((int)mcurl_code) + ": " +
-                    (err ? err : "unknown error")));
-              }));
+                    request->future_set_exception(std::runtime_error(
+                        "CURLM " + std::to_string((int)mcurl_code) + ": " +
+                        (err ? err : "unknown error")));
+                  }));
+            } catch (...) {
+            }
+          } else {
+            abandon(pending.request.get());
+          }
         }
 
         release_handle(easy);
@@ -1375,19 +1446,36 @@ void RedC::worker_loop() {
   collect();
   deliver();
 
+  if (Py_IsFinalizing()) {
+    for (auto &[easy, request] : active) {
+      curl_multi_remove_handle(multi_handle_, easy);
+      curl_easy_cleanup(easy);
+      abandon(request.get());
+    }
+    active.clear();
+    return;
+  }
+
+  // Requests own Python objects: they must be destroyed with the GIL held.
+  acq_gil gil;
+  if (!gil.is_valid()) {
+    for (auto &[easy, request] : active) {
+      abandon(request.get());
+    }
+    active.clear();
+    return;
+  }
+
   for (auto &[easy, request] : active) {
     curl_multi_remove_handle(multi_handle_, easy);
     curl_easy_cleanup(easy);
 
-    acq_gil gil;
-    if (gil.is_valid()) {
-      try {
-        loop_call_soon_threadsafe_(
-            nb::cpp_function([future = std::move(request->future)]() {
-              future.attr("cancel")();
-            }));
-      } catch (...) {
-      }
+    try {
+      loop_call_soon_threadsafe_(
+          nb::cpp_function([future = std::move(request->future)]() {
+            future.attr("cancel")();
+          }));
+    } catch (...) {
     }
   }
   active.clear();
@@ -1660,55 +1748,44 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
 }
 
 int redc_tp_clear(PyObject *self) {
+  // Break the cycles RedC -> Future -> Task -> coroutine -> Client -> RedC.
+  // Handles are replaced by None, never left null: ~RedC() -> close() runs right
+  // after this and still needs the loop methods to unregister sockets and timers.
   RedC *c = nb::inst_ptr<RedC>(self);
   std::vector<py_object> drop;
 
-  auto steal = [&](py_object &o) {
+  auto release = [&](py_object &o) {
     if (o.is_valid()) {
       drop.push_back(std::move(o));
+      o = nb::none();
     }
   };
 
-  steal(c->asyncio_);
-  steal(c->loop_);
-  steal(c->loop_call_soon_threadsafe_);
-  steal(c->loop_call_soon_);
-  steal(c->loop_create_future_);
-  steal(c->socket_event_callback_);
-  steal(c->timer_event_callback_);
-  steal(c->drain_callback_);
-  steal(c->timer_handle_);
-  steal(c->loop_add_reader_);
-  steal(c->loop_remove_reader_);
-  steal(c->loop_add_writer_);
-  steal(c->loop_remove_writer_);
-  steal(c->loop_call_later_);
-  steal(c->headers_cls_);
-
-  auto steal_req = [&](Request *req) {
+  auto release_req = [&](Request *req) {
     if (!req) {
       return;
     }
-    steal(req->future);
-    steal(req->future_set_result);
-    steal(req->future_set_exception);
-    steal(req->loop);
-    steal(req->stream_callback);
-    steal(req->progress_callback);
-    steal(req->body_stream);
-    steal(req->body_stream_readinto);
-    steal(req->raw_data);
+    release(req->future);
+    release(req->future_set_result);
+    release(req->future_set_exception);
+    release(req->loop);
+    release(req->stream_callback);
+    release(req->progress_callback);
+    release(req->body_stream);
+    release(req->body_stream_readinto);
+    release(req->raw_data);
+    release(req->error_value);
     for (auto &ms : req->mime_streams) {
-      steal(ms.stream);
-      steal(ms.readinto);
+      release(ms.stream);
+      release(ms.readinto);
     }
   };
 
   for (auto &entry : c->active_requests_) {
-    steal_req(entry.second.get());
+    release_req(entry.second.get());
   }
   for (auto &result : c->completed_batch_) {
-    steal_req(result.request.get());
+    release_req(result.request.get());
   }
 
   (void)drop;

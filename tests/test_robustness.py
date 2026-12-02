@@ -1,4 +1,5 @@
 import asyncio
+import gc
 
 import pytest
 
@@ -158,3 +159,53 @@ async def test_multipart_stream_error_is_raised(raw_client):
     async for url in serve(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"):
         with pytest.raises(OSError, match="disk on fire"):
             await raw_client.post(url, files={"file": ("a.bin", FailingStream())})
+
+
+# ------------------------------------------------------------------ lifetime
+async def test_destroying_threaded_client_with_request_in_flight(backend, server_url):
+    """~RedC() used to join the worker while holding the GIL the worker needed -> deadlock."""
+    c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))
+    task = asyncio.ensure_future(
+        c.get(server_url + "/delay/2")
+    )  # still running on the worker
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, 2)
+
+    del task, c  # destructor joins the worker here
+
+    assert True
+
+
+async def test_dropping_client_after_timeout(backend, server_url):
+    c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(c.get(server_url + "/delay/2"), timeout=0.2)
+
+    del c  # the /delay/2 request is still running on the worker
+
+
+async def test_closing_threaded_client_with_request_in_flight(backend, server_url):
+    c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))
+    task = asyncio.ensure_future(c.get(server_url + "/delay/2"))
+    await asyncio.sleep(0.05)
+
+    await asyncio.wait_for(c.close(), 5)
+    done, pending = await asyncio.wait({task}, timeout=5)
+
+    assert task in done
+    assert task.cancelled() or task.exception() is not None
+
+
+async def test_collecting_client_with_in_flight_requests(backend, server_url):
+    c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))
+    tasks = [asyncio.ensure_future(c.get(server_url + "/delay/1")) for _ in range(4)]
+    await asyncio.sleep(0.05)
+    del tasks, c
+    gc.collect()
+
+    await asyncio.sleep(0.2)
+    gc.collect()
+
+    assert gc.garbage == []
