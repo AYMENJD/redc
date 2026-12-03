@@ -6,6 +6,7 @@ import pytest
 from redc import Client, Response
 from redc.utils import Headers
 
+LIMIT = 16 * 1024 * 1024
 
 
 class RawServer(asyncio.Protocol):
@@ -209,3 +210,14 @@ async def test_collecting_client_with_in_flight_requests(backend, server_url):
     gc.collect()
 
     assert gc.garbage == []
+
+
+# ------------------------------------------------------------------ size limit
+async def test_body_over_limit_is_rejected_before_download(raw_client):
+    payload = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % (LIMIT + 1)
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == -1
+    assert r.curl_code == 63
+    assert r.content == b""

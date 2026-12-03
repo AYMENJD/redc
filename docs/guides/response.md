@@ -40,4 +40,4 @@ Each has a `_us` form in microseconds (`first_byte_time_us`, `elapsed_us`). The 
 
 `download_size` and `upload_size` are bytes. `download_speed` and `upload_speed` are bytes per second.
 
-A body kept in memory is capped at 16 MiB. Past that, use a [stream callback](streaming.md). The callback receives the bytes. `content` is then empty.
+A body kept in memory is capped at 16 MiB. Past that, use a [stream callback](streaming.md). The callback receives the bytes. `content` is then empty. An oversized body aborts the transfer. `raise_for_status()` then raises `FilesizeExceededError`.

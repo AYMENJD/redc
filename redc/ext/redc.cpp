@@ -1089,6 +1089,14 @@ py_object RedC::request(const char *method, const char *url,
     curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, timeout_ms);
     curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, &RedC::header_callback);
 
+    // Reject an oversized body from its Content-Length before downloading it
+    // (libcurl exempts HEAD itself). The write callback still enforces the limit
+    // when the length is unknown.
+    if (stream_callback.is_none()) {
+      curl_easy_setopt(easy, CURLOPT_MAXFILESIZE_LARGE,
+                       (curl_off_t)MAX_RESPONSE_SIZE);
+    }
+
     if (session_enabled_) {
       curl_easy_setopt(easy, CURLOPT_COOKIEFILE, "");
     }
