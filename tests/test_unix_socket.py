@@ -47,21 +47,29 @@ async def test_unix_socket_reads_local_server():
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "httpd.sock")
         ready = threading.Event()
-        thread = threading.Thread(target=_serve_once, args=(path, "pong", ready), daemon=True)
+        thread = threading.Thread(
+            target=_serve_once, args=(path, "pong", ready), daemon=True
+        )
         thread.start()
         assert ready.wait(2)
         try:
             async with Client(http_version="1.1", raise_for_status=True) as client:
-                response = await client.get("http://localhost/v1/info", unix_socket=path)
+                response = await client.get(
+                    "http://localhost/v1/info", unix_socket=path
+                )
             assert response.content == b"pong"
         finally:
             thread.join(2)
 
 
 async def test_unix_socket_missing():
-    async with Client(http_version="1.1", raise_for_status=True, timeout=(2.0, 1.0)) as client:
+    async with Client(
+        http_version="1.1", raise_for_status=True, timeout=(2.0, 1.0)
+    ) as client:
         with pytest.raises(CouldntConnectError):
-            await client.get("http://localhost/", unix_socket="/tmp/redc-missing-socket.sock")
+            await client.get(
+                "http://localhost/", unix_socket="/tmp/redc-missing-socket.sock"
+            )
 
 
 async def test_unix_socket_empty_uses_tcp(server_url, backend):

@@ -65,11 +65,18 @@ class AttachNative(griffe.Extension):
 
 def _for_reference(text: str) -> str:
     def example(match: re.Match[str]) -> str:
-        lines = ["    " + line.strip() for line in match.group(1).splitlines() if line.strip()]
+        lines = [
+            "    " + line.strip()
+            for line in match.group(1).splitlines()
+            if line.strip()
+        ]
         return "Examples:\n" + "\n".join(lines) + "\n"
 
     text = _EXAMPLE.sub(example, text)
-    text = _ARG_TYPE.sub(lambda m: f"({m.group(1)}{', optional' if '*optional*' in m.group(0) else ''})", text)
+    text = _ARG_TYPE.sub(
+        lambda m: f"({m.group(1)}{', optional' if '*optional*' in m.group(0) else ''})",
+        text,
+    )
     return _LITERAL.sub(r"`\1`", text)
 
 

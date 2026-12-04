@@ -1,4 +1,5 @@
 import pytest
+
 from redc import CurlURL
 
 URL = "https://user:pass@example.com:8080/path/to/resource?q=hello%20world&x=1#fragment"

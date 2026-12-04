@@ -325,12 +325,16 @@ class Client:
         return cookies
 
     @overload
-    def get_cookies(self, netscape: Literal[False] = False) -> list[dict[str, str | bool | int]]: ...
+    def get_cookies(
+        self, netscape: Literal[False] = False
+    ) -> list[dict[str, str | bool | int]]: ...
 
     @overload
     def get_cookies(self, netscape: Literal[True]) -> list[str]: ...
 
-    def get_cookies(self, netscape: bool = False) -> list[dict[str, str | bool | int]] | list[str]:
+    def get_cookies(
+        self, netscape: bool = False
+    ) -> list[dict[str, str | bool | int]] | list[str]:
         """Retrieves currently stored session cookies
 
         Args:
@@ -396,9 +400,7 @@ class Client:
         ip_version: Literal["any", "4", "6"] | None = None,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -656,9 +658,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -810,9 +810,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -976,9 +974,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -1183,9 +1179,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -1390,9 +1384,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -1575,9 +1567,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,
@@ -1729,9 +1719,7 @@ class Client:
         verify: bool = True,
         auth: (
             tuple[str, str]
-            | tuple[
-                str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]
-            ]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
             | str
             | None
         ) = None,

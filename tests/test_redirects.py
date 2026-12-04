@@ -1,4 +1,5 @@
 import pytest
+
 from redc.exceptions import TooManyRedirectsError
 
 
