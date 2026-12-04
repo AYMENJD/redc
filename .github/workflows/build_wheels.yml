@@ -40,7 +40,7 @@ jobs:
 
           psl=$(gh_api rockdaboot/libpsl | jq -r .tag_name | sed 's/^v//')
           brotli=$(gh_api google/brotli | jq -r .tag_name | sed 's/^v//')
-          zstd=$(gh_api facebook/zstd | jq -r .tag_name | sed 's/^v//')
+          zstd=$(gh_api meta/zstd | jq -r .tag_name | sed 's/^v//')
           zlib=$(gh_api madler/zlib | jq -r .tag_name | sed 's/^v//')
           nghttp2=$(gh_api nghttp2/nghttp2 | jq -r .tag_name | sed 's/^v//')
           nghttp3=$(gh_api ngtcp2/nghttp3 | jq -r .tag_name | sed 's/^v//')
