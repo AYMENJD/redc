@@ -240,7 +240,7 @@ public:
                     const py_object &auth, const bool &verify, const char *cert,
                     const py_object &stream_callback,
                     const py_object &progress_callback, const bool &verbose,
-                    const bool &keep_alive);
+                    const bool &keep_alive, const char *tls_groups);
 
   friend class RequestBuilder;
   friend int redc_tp_traverse(PyObject *, visitproc, void *);

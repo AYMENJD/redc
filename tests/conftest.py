@@ -1,12 +1,17 @@
+import asyncio
 import socket
+import ssl
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 import pytest_asyncio
 
 from redc import Client
+
+CERT_DIR = Path(__file__).parent / "certs"
 
 
 def get_free_port():
@@ -107,3 +112,39 @@ async def client_with_no_base(backend):
         **backend_kwargs(backend),
     ) as c:
         yield c
+
+
+async def _reply_ok(reader, writer):
+    # One response per connection, so every request needs a fresh handshake.
+    try:
+        while True:
+            line = await reader.readline()
+            if line in (b"", b"\r\n", b"\n"):
+                break
+        writer.write(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+        )
+        await writer.drain()
+    except (ConnectionError, ssl.SSLError):
+        pass  # the client rejected the handshake, for example with an unknown group
+    finally:
+        writer.close()
+
+
+@pytest.fixture(scope="session")
+def tls_cert():
+    return str(CERT_DIR / "localhost.pem")
+
+
+@pytest_asyncio.fixture(scope="session")
+async def tls_server(tls_cert):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(tls_cert, CERT_DIR / "localhost-key.pem")
+
+    server = await asyncio.start_server(_reply_ok, "127.0.0.1", 0, ssl=context)
+    port = server.sockets[0].getsockname()[1]
+
+    yield f"https://127.0.0.1:{port}"
+
+    server.close()
+    await server.wait_closed()

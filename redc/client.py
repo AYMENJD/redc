@@ -49,6 +49,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] = "3",
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] = "default",
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] = "default",
+        tls_groups: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] = "any",
@@ -100,6 +101,10 @@ class Client:
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
                 Default is ``default``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first (e.g. ``"X25519MLKEM768:X25519"``).
+                ``None`` sends no list, so OpenSSL uses its own defaults. Default is ``None``
 
             interface (``str``, *optional*):
                 Local interface name or IP address for outgoing connections.
@@ -203,6 +208,7 @@ class Client:
         _check_tls_version("tls_version", tls_version)
         _check_tls_version("tls_version_max", tls_version_max)
         _check_tls_range(tls_version, tls_version_max)
+        assert isinstance(tls_groups, (str, type(None))), "tls_groups must be string"
         assert isinstance(interface, (str, type(None))), "interface must be string"
         assert isinstance(unix_socket, (str, type(None))), "unix_socket must be string"
         _check_ip_version(ip_version)
@@ -252,6 +258,7 @@ class Client:
         self.__default_http_version = http_version
         self.__default_tls_version = tls_version
         self.__default_tls_version_max = tls_version_max
+        self.__default_tls_groups = tls_groups
         self.__default_interface = interface or ""
         self.__default_unix_socket = unix_socket or ""
         self.__default_ip_version = ip_version
@@ -391,6 +398,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -468,6 +476,10 @@ class Client:
 
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
+                When ``None``, uses the client-level default. Default is ``None``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
             timeout (``tuple``, *optional*):
@@ -556,6 +568,11 @@ class Client:
         else:
             _check_tls_version("tls_version_max", tls_version_max)
 
+        if tls_groups is None:
+            tls_groups = self.__default_tls_groups
+        else:
+            assert isinstance(tls_groups, str), "tls_groups must be string"
+
         _check_tls_range(tls_version, tls_version_max)
 
         if interface is None:
@@ -628,6 +645,7 @@ class Client:
                 progress_callback=progress_callback,
                 verbose=self.verbose or verbose,
                 keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
+                tls_groups=tls_groups or "",
             ),
             raise_for_status=self.raise_for_status,
         )
@@ -648,6 +666,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -698,6 +717,10 @@ class Client:
 
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
+                When ``None``, uses the client-level default. Default is ``None``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
             timeout (``tuple``, *optional*):
@@ -768,6 +791,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -800,6 +824,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -848,6 +873,10 @@ class Client:
 
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
+                When ``None``, uses the client-level default. Default is ``None``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
             timeout (``tuple``, *optional*):
@@ -912,6 +941,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -964,6 +994,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -1044,6 +1075,10 @@ class Client:
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
                 When ``None``, uses the client-level default. Default is ``None``
 
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
+                When ``None``, uses the client-level default. Default is ``None``
+
             timeout (``tuple``, *optional*):
                 A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
                 If ``None``, the default timeout specified in ``Client`` is used.
@@ -1115,6 +1150,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -1169,6 +1205,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -1249,6 +1286,10 @@ class Client:
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
                 When ``None``, uses the client-level default. Default is ``None``
 
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
+                When ``None``, uses the client-level default. Default is ``None``
+
             timeout (``tuple``, *optional*):
                 A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
                 If ``None``, the default timeout specified in ``Client`` is used.
@@ -1320,6 +1361,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -1374,6 +1416,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -1454,6 +1497,10 @@ class Client:
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
                 When ``None``, uses the client-level default. Default is ``None``
 
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
+                When ``None``, uses the client-level default. Default is ``None``
+
             timeout (``tuple``, *optional*):
                 A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
                 If ``None``, the default timeout specified in ``Client`` is used.
@@ -1525,6 +1572,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -1557,6 +1605,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -1607,6 +1656,10 @@ class Client:
 
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
+                When ``None``, uses the client-level default. Default is ``None``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
             timeout (``tuple``, *optional*):
@@ -1677,6 +1730,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
@@ -1709,6 +1763,7 @@ class Client:
         http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
+        tls_groups: str | None = None,
         timeout: tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
@@ -1757,6 +1812,10 @@ class Client:
 
             tls_version_max (``default`` | ``1.0`` | ``1.1`` | ``1.2`` | ``1.3``, *optional*):
                 Maximum TLS version. ``default`` leaves the cap to libcurl.
+                When ``None``, uses the client-level default. Default is ``None``
+
+            tls_groups (``str``, *optional*):
+                Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
             timeout (``tuple``, *optional*):
@@ -1821,6 +1880,7 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
+            tls_groups=tls_groups,
             timeout=timeout,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,

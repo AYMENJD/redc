@@ -1035,7 +1035,7 @@ py_object RedC::request(const char *method, const char *url,
                         const py_object &auth, const bool &verify,
                         const char *cert, const py_object &stream_callback,
                         const py_object &progress_callback, const bool &verbose,
-                        const bool &keep_alive) {
+                        const bool &keep_alive, const char *tls_groups) {
   CHECK_RUNNING();
 
   if (isNullOrEmpty(method) || isNullOrEmpty(url)) {
@@ -1071,6 +1071,14 @@ py_object RedC::request(const char *method, const char *url,
     long ssl_bits = ssl_version_bits(ssl_version, ssl_version_max);
     if (ssl_bits != 0) {
       curl_easy_setopt(easy, CURLOPT_SSLVERSION, ssl_bits);
+    }
+
+    if (!isNullOrEmpty(tls_groups)) {
+#if LIBCURL_VERSION_NUM >= 0x074D00 // 7.73.0+
+      curl_easy_setopt(easy, CURLOPT_SSL_EC_CURVES, tls_groups);
+#else
+      throw std::invalid_argument("tls_groups needs libcurl 7.73.0 or later");
+#endif
     }
 
     if (keep_alive) {
@@ -1828,7 +1836,7 @@ NB_MODULE(redc_ext, m) {
            arg("verify") = true, arg("cert") = "",
            arg("stream_callback") = nb::none(),
            arg("progress_callback") = nb::none(), arg("verbose") = false,
-           arg("keep_alive") = true)
+           arg("keep_alive") = true, arg("tls_groups") = "")
       .def("get_cookies", &RedC::get_cookies, arg("netscape") = false)
       .def("clear_cookies", &RedC::clear_cookies)
       .def("curl_version", &RedC::redc_curl_version,
