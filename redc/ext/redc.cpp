@@ -768,10 +768,10 @@ static py_str make_lower_key(const char *p, size_t n) {
   if (!is_ascii)
     return nb::cast<py_str>(latin1_str(p, n).attr("lower")());
 
-  char small[256];
+  char stack_buf[256];
   std::vector<char> big;
-  char *buf = small;
-  if (n > sizeof(small)) {
+  char *buf = stack_buf;
+  if (n > sizeof(stack_buf)) {
     big.resize(n);
     buf = big.data();
   }
