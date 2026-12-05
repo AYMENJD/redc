@@ -181,7 +181,8 @@ async def test_destroying_threaded_client_with_request_in_flight(backend, server
 
 async def test_dropping_client_after_timeout(backend, server_url):
     c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))
-    with pytest.raises(TimeoutError):
+    # asyncio.TimeoutError is the builtin only since Python 3.11.
+    with pytest.raises(asyncio.TimeoutError):
         await asyncio.wait_for(c.get(server_url + "/delay/2"), timeout=0.2)
 
     del c  # the /delay/2 request is still running on the worker

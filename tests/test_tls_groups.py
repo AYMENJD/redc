@@ -45,7 +45,6 @@ async def test_tls_groups_rejects_non_string_on_request(tls_server, tls_cert):
         ("P-384", "secp384r1"),
         ("P-256:X25519", "secp256r1"),
         ("X25519:P-256", "x25519"),
-        ("P-384:X25519:P-256", "secp384r1"),
     ],
 )
 async def test_tls_groups_first_listed_group_is_used(
@@ -54,6 +53,23 @@ async def test_tls_groups_first_listed_group_is_used(
     async with _client(tls_server, tls_cert) as client:
         response = await client.get("/", tls_groups=tls_groups, http_version="1.1")
         assert _group(response) == group
+
+
+@pytest.mark.parametrize(
+    ("tls_groups", "groups"),
+    [
+        ("P-384:X25519", {"secp384r1", "x25519"}),
+        ("P-384:X25519:P-256", {"secp384r1", "x25519", "secp256r1"}),
+    ],
+)
+async def test_tls_groups_server_may_prefer_another_listed_group(
+    tls_server, tls_cert, tls_groups, groups
+):
+    # The server chooses among the groups offered. OpenSSL 3.0 takes the first one
+    # listed, OpenSSL 3.5 takes X25519 or P-256 ahead of P-384.
+    async with _client(tls_server, tls_cert) as client:
+        response = await client.get("/", tls_groups=tls_groups, http_version="1.1")
+        assert _group(response) in groups
 
 
 async def test_tls_groups_unknown_name_fails(tls_server, tls_cert):
