@@ -6,7 +6,7 @@ on:
       - "v*"
 
 env:
-  USING_PYTHON_VERSION: '3.14.3'
+  USING_PYTHON_VERSION: '3.14'
 
 jobs:
   prepare:
@@ -247,6 +247,9 @@ jobs:
   publish:
     needs: [prepare, build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/redc/
     permissions:
       contents: read
       id-token: write
