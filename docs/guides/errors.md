@@ -10,7 +10,7 @@ if not response.ok:
     print(response.status_code, response.reason)
 ```
 
-A connection failure sets `status_code` to `-1`. `raise_for_status()` then raises a specific error: `CouldntConnectError`, `CouldntResolveHostError`, `OperationTimedoutError`, `InterfaceFailedError`, `SslConnectErrorError`, or `UnsupportedProtocolError`. `curl_code` is the numeric code. `curl_error_message` is the message.
+A connection failure sets `status_code` to `-1`. `raise_for_status()` then raises a specific error: `CouldntConnectError`, `CouldntResolveHostError`, `OperationTimedoutError`, `InterfaceFailedError`, `SslConnectError`, or `UnsupportedProtocolError`. `curl_code` is the numeric code. `curl_error_message` is the message.
 
 ```python
 from redc.exceptions import CouldntConnectError, OperationTimedoutError
