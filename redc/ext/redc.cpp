@@ -996,6 +996,15 @@ static void set_future_exception(Request &request, nb::handle exc) {
   }
 }
 
+// Py_IsFinalizing() is public only since Python 3.13.
+static inline bool interpreter_is_finalizing() {
+#if PY_VERSION_HEX >= 0x030D0000
+  return Py_IsFinalizing();
+#else
+  return _Py_IsFinalizing();
+#endif
+}
+
 void RedC::complete_request_future(Result &req) {
   if (req.request->error_value.is_valid()) {
     // A user callback raised: surface the original exception.
@@ -1354,7 +1363,7 @@ void RedC::worker_loop() {
       return;
     }
 
-    if (Py_IsFinalizing()) {
+    if (interpreter_is_finalizing()) {
       for (auto &r : completed_batch_) {
         abandon(r.request.get());
       }
@@ -1388,7 +1397,7 @@ void RedC::worker_loop() {
 
       const CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
       if (mcurl_code != CURLM_OK) {
-        if (Py_IsFinalizing()) {
+        if (interpreter_is_finalizing()) {
           abandon(pending.request.get());
         } else {
           acq_gil gil;
@@ -1462,7 +1471,7 @@ void RedC::worker_loop() {
   collect();
   deliver();
 
-  if (Py_IsFinalizing()) {
+  if (interpreter_is_finalizing()) {
     for (auto &[easy, request] : active) {
       curl_multi_remove_handle(multi_handle_, easy);
       curl_easy_cleanup(easy);
