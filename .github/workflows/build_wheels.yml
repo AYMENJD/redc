@@ -70,16 +70,16 @@ jobs:
 
       - name: Display versions
         run: |
-          echo "CURL version: ${{ needs.prepare.outputs.curl }}"
-          echo "PSL version: ${{ needs.prepare.outputs.psl }}"
-          echo "Brotli version: ${{ needs.prepare.outputs.brotli }}"
-          echo "Zstd version: ${{ needs.prepare.outputs.zstd }}"
-          echo "Zlib version: ${{ needs.prepare.outputs.zlib }}"
-          echo "OpenSSL version: ${{ needs.prepare.outputs.openssl }}"
-          echo "nghttp2 version: ${{ needs.prepare.outputs.nghttp2 }}"
-          echo "nghttp3 version: ${{ needs.prepare.outputs.nghttp3 }}"
-          echo "ngtcp2 version: ${{ needs.prepare.outputs.ngtcp2 }}"
-          echo "c-ares version: ${{ needs.prepare.outputs.cares }}"
+          echo "CURL version: ${{ steps.vars.outputs.curl }}"
+          echo "PSL version: ${{ steps.vars.outputs.psl }}"
+          echo "Brotli version: ${{ steps.vars.outputs.brotli }}"
+          echo "Zstd version: ${{ steps.vars.outputs.zstd }}"
+          echo "Zlib version: ${{ steps.vars.outputs.zlib }}"
+          echo "OpenSSL version: ${{ steps.vars.outputs.openssl }}"
+          echo "nghttp2 version: ${{ steps.vars.outputs.nghttp2 }}"
+          echo "nghttp3 version: ${{ steps.vars.outputs.nghttp3 }}"
+          echo "ngtcp2 version: ${{ steps.vars.outputs.ngtcp2 }}"
+          echo "c-ares version: ${{ steps.vars.outputs.cares }}"
 
   build-linux:
     needs: prepare
