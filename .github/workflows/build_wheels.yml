@@ -89,7 +89,7 @@ jobs:
           - name: linux-x64
             os: ubuntu-latest
           - name: linux-arm
-            os: ubuntu-24.04-arm
+            os: ubuntu-26.04-arm
 
     runs-on: ${{ matrix.os }}
 
