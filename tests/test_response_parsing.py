@@ -199,6 +199,23 @@ async def test_chunked_body(raw_client):
     assert r.content == b"hello world"
 
 
+async def test_large_chunked_body_is_intact(raw_client):
+    """About 1.7 MiB in uneven chunks, so the body buffer grows many times over."""
+    pieces = [
+        bytes([65 + (i * 7) % 26]) * (1000 + (i * 913) % 5000) for i in range(500)
+    ]
+    payload = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        + b"".join(b"%x\r\n%s\r\n" % (len(p), p) for p in pieces)
+        + b"0\r\n\r\n"
+    )
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+    assert r.status_code == 200
+    assert r.content == b"".join(pieces)
+
+
 async def test_head_request_has_no_body(raw_client):
     payload = raw("HTTP/1.1 200 OK", ["Content-Length: 16384"], b"x" * 16384)
     async for url in serve(payload):

@@ -1,5 +1,9 @@
 [build-system]
-requires = ["scikit-build-core >=1.0", "nanobind >=3.0.0"]
+# Temporary: our nanobind fork, until a release links _PyBytes_Resize on macOS.
+requires = [
+  "scikit-build-core >=1.0",
+  "nanobind @ git+https://github.com/AYMENJD/nanobind@7081062600cb03ea2bcbfba4ce8c0eb0a4f3ef24",
+]
 build-backend = "scikit_build_core.build"
 
 [project]
