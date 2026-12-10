@@ -38,13 +38,14 @@ using py_dict = nb::dict;
 using arg = nb::arg;
 using string = std::string;
 
-constexpr size_t MAX_RESPONSE_SIZE =
-    16 * 1024 * 1024; // 16MB, max response size for non streamed responses
-constexpr size_t UNKNOWN_BODY_INITIAL = 32 * 1024; // first block when no Content-Length
+constexpr size_t MAX_RESPONSE_SIZE = 16 * 1024 * 1024;  // 16MB, max response size for non streamed responses
+constexpr size_t UNKNOWN_BODY_INITIAL = 32 * 1024;      // first block when no Content-Length
 
-constexpr long MAX_POLL_MS = 3600 * 1000; // worker poll ceiling (idle)
+constexpr long MAX_POLL_MS = 3600 * 1000;  // worker poll ceiling (idle)
 
-constexpr bool isNullOrEmpty(const char *str) { return !str || !*str; }
+constexpr bool isNullOrEmpty(const char *str) {
+  return !str || !*str;
+}
 
 class RequestBuilder;
 
@@ -57,7 +58,9 @@ struct MimeStream {
 };
 
 struct Request {
-  Request() { headers.reserve(1024); }
+  Request() {
+    headers.reserve(1024);
+  }
 
   // Delete copy, allow move
   Request(const Request &) = delete;
@@ -90,10 +93,10 @@ struct Request {
 
   string post_data_buffer;
 
-  std::vector<char> response; // accumulation buffer (threaded backend / unknown length)
+  std::vector<char> response;  // accumulation buffer (threaded backend / unknown length)
 
-  std::vector<char> trailers; // trailers arrive after the body, not with the headers
-  bool saw_header_end{false}; // blank line that ends a response's headers was seen
+  std::vector<char> trailers;  // trailers arrive after the body, not with the headers
+  bool saw_header_end{false};  // blank line that ends a response's headers was seen
 
   // Direct path (asyncio backend, GIL held): libcurl's data is written straight
   // into the final PyBytes object -> one allocation, one copy per response.
@@ -101,8 +104,8 @@ struct Request {
   size_t body_len{0};
   size_t body_cap{0};
   bool body_direct{false};
-  bool direct_ok{false}; // asyncio backend: callbacks run with the GIL held
-  py_object error_value; // exception raised in a user callback, re-raised to the caller
+  bool direct_ok{false};  // asyncio backend: callbacks run with the GIL held
+  py_object error_value;  // exception raised in a user callback, re-raised to the caller
 
   // Appends a chunk. Returns false when the response would exceed MAX_RESPONSE_SIZE.
   bool append_body(const char *data, size_t n) {
@@ -211,12 +214,10 @@ struct SocketState {
 };
 
 class RedC {
-public:
-  RedC(const long &read_buffer_size, const bool &persist_cookies,
-       const long &max_total_connections, const long &max_host_connections,
-       const long &max_idle_connections, const long &max_concurrent_streams,
-       const long &pool_min_size, const long &pool_max_size,
-       const bool &threaded);
+ public:
+  RedC(const long &read_buffer_size, const bool &persist_cookies, const long &max_total_connections,
+       const long &max_host_connections, const long &max_idle_connections, const long &max_concurrent_streams,
+       const long &pool_min_size, const long &pool_max_size, const bool &threaded);
   ~RedC();
 
   bool is_running();
@@ -226,47 +227,32 @@ public:
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
-  py_object request(const char *method, const char *url,
-                    const py_object &params, const py_object &raw_data,
-                    const py_object &data, const py_object &files,
-                    const py_object &headers, const py_object &cookies,
-                    const char *http_version, const char *ssl_version,
-                    const char *ssl_version_max, const long &timeout_ms,
-                    const long &connect_timeout_ms,
-                    const py_object &allow_redirects, const char *proxy_url,
-                    const char *no_proxy, const bool &no_proxy_set,
-                    const char *interface_name, const char *unix_socket,
-                    const char *ip_version,
-                    const py_object &auth, const bool &verify, const char *cert,
-                    const py_object &stream_callback,
-                    const py_object &progress_callback, const bool &verbose,
-                    const bool &keep_alive, const char *tls_groups);
+  py_object request(const char *method, const char *url, const py_object &params, const py_object &raw_data,
+                    const py_object &data, const py_object &files, const py_object &headers, const py_object &cookies,
+                    const char *http_version, const char *ssl_version, const char *ssl_version_max,
+                    const long &timeout_ms, const long &connect_timeout_ms, const py_object &allow_redirects,
+                    const char *proxy_url, const char *no_proxy, const bool &no_proxy_set, const char *interface_name,
+                    const char *unix_socket, const char *ip_version, const py_object &auth, const bool &verify,
+                    const char *cert, const py_object &stream_callback, const py_object &progress_callback,
+                    const bool &verbose, const bool &keep_alive, const char *tls_groups);
 
   friend class RequestBuilder;
   friend int redc_tp_traverse(PyObject *, visitproc, void *);
   friend int redc_tp_clear(PyObject *);
 
-private:
-  static int socket_callback(CURL *e, curl_socket_t s, int what, void *userp,
-                             void *socketp);
+ private:
+  static int socket_callback(CURL *e, curl_socket_t s, int what, void *userp, void *socketp);
   static int timer_callback(CURLM *multi, long timeout_ms, void *userp);
 
-  static size_t read_callback(char *buffer, size_t size, size_t nitems,
-                              Request *clientp);
-  static size_t mime_read_callback(char *buffer, size_t size, size_t nitems,
-                                   void *arg);
-  static size_t header_callback(char *buffer, size_t size, size_t nitems,
-                                Request *clientp);
-  static size_t write_callback(char *data, size_t size, size_t nmemb,
-                               Request *clientp);
-  static size_t progress_callback(Request *clientp, curl_off_t dltotal,
-                                  curl_off_t dlnow, curl_off_t ultotal,
+  static size_t read_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
+  static size_t mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg);
+  static size_t header_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
+  static size_t write_callback(char *data, size_t size, size_t nmemb, Request *clientp);
+  static size_t progress_callback(Request *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
                                   curl_off_t ulnow);
-  static int debug_callback(CURL *handle, curl_infotype type, char *data,
-                            size_t size, void *userp);
+  static int debug_callback(CURL *handle, curl_infotype type, char *data, size_t size, void *userp);
 
-  static void share_lock_cb(CURL *handle, curl_lock_data data,
-                            curl_lock_access access, RedC *self);
+  static void share_lock_cb(CURL *handle, curl_lock_data data, curl_lock_access access, RedC *self);
   static void share_unlock_cb(CURL *handle, curl_lock_data data, RedC *self);
 
   void worker_loop();
@@ -277,8 +263,7 @@ private:
   CURL *get_handle();
   void release_handle(CURL *easy);
 
-  Result create_result(CURL *easy, CURLcode result_code,
-                       std::unique_ptr<Request> req);
+  Result create_result(CURL *easy, CURLcode result_code, std::unique_ptr<Request> req);
   void complete_request_future(Result &res);
   void process_completed_transfers();
 
@@ -330,11 +315,9 @@ private:
   moodycamel::ReaderWriterQueue<std::vector<Result>> result_queue_;
   std::atomic<bool> polling_{false};
 
-  ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>>
-      active_requests_;
+  ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>> active_requests_;
   std::vector<Result> completed_batch_;
-  ankerl::unordered_dense::map<curl_socket_t, SocketChange>
-      pending_socket_changes_;
+  ankerl::unordered_dense::map<curl_socket_t, SocketChange> pending_socket_changes_;
 };
 
-#endif // REDC_H
+#endif  // REDC_H

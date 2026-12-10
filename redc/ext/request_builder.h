@@ -6,9 +6,8 @@
 #include <nanobind/nanobind.h>
 
 class RequestBuilder {
-public:
-  static void set_headers(CURL *easy, const py_object &headers,
-                          CurlSlist &curl_slist);
+ public:
+  static void set_headers(CURL *easy, const py_object &headers, CurlSlist &curl_slist);
 
   static void set_cookies(CURL *easy, const py_object &cookies);
 
@@ -16,12 +15,11 @@ public:
 
   static void set_params(CURL *easy, const char *url, const py_object &params);
 
-  static void set_payload(CURL *easy, Request *req, const py_object &raw_data,
-                          const py_object &data, const py_object &files);
+  static void set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,
+                          const py_object &files);
 
-private:
-  static void handle_mime_content(Request *req, curl_mimepart *part,
-                                  const nanobind::handle &content);
+ private:
+  static void handle_mime_content(Request *req, curl_mimepart *part, const nanobind::handle &content);
 };
 
-#endif // REQUEST_BUILDER_H
+#endif  // REQUEST_BUILDER_H

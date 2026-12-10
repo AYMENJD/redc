@@ -22,40 +22,40 @@ static bool is_valid_url(const char *url) {
 
 static CURLUPart part_from_string(std::string_view key) {
   switch (key.size()) {
-  case 4:
-    if (key == "user")
-      return CURLUPART_USER;
-    if (key == "host")
-      return CURLUPART_HOST;
-    if (key == "port")
-      return CURLUPART_PORT;
-    if (key == "path")
-      return CURLUPART_PATH;
-    break;
+    case 4:
+      if (key == "user")
+        return CURLUPART_USER;
+      if (key == "host")
+        return CURLUPART_HOST;
+      if (key == "port")
+        return CURLUPART_PORT;
+      if (key == "path")
+        return CURLUPART_PATH;
+      break;
 
-  case 5:
-    if (key == "query")
-      return CURLUPART_QUERY;
-    break;
+    case 5:
+      if (key == "query")
+        return CURLUPART_QUERY;
+      break;
 
-  case 6:
-    if (key == "scheme")
-      return CURLUPART_SCHEME;
-    break;
+    case 6:
+      if (key == "scheme")
+        return CURLUPART_SCHEME;
+      break;
 
-  case 7:
-    if (key == "zoneid")
-      return CURLUPART_ZONEID;
-    break;
+    case 7:
+      if (key == "zoneid")
+        return CURLUPART_ZONEID;
+      break;
 
-  case 8:
-    if (key == "password")
-      return CURLUPART_PASSWORD;
-    if (key == "options")
-      return CURLUPART_OPTIONS;
-    if (key == "fragment")
-      return CURLUPART_FRAGMENT;
-    break;
+    case 8:
+      if (key == "password")
+        return CURLUPART_PASSWORD;
+      if (key == "options")
+        return CURLUPART_OPTIONS;
+      if (key == "fragment")
+        return CURLUPART_FRAGMENT;
+      break;
   }
 
   throw nb::key_error("Invalid URL part");
@@ -63,54 +63,52 @@ static CURLUPart part_from_string(std::string_view key) {
 
 static const char *curlu_strerror(CURLUcode code) {
   switch (code) {
-  case CURLUE_BAD_HANDLE:
-    return "Bad handle";
-  case CURLUE_MALFORMED_INPUT:
-    return "Malformed input";
-  case CURLUE_BAD_PORT_NUMBER:
-    return "Bad port number";
-  case CURLUE_UNSUPPORTED_SCHEME:
-    return "Unsupported scheme";
-  case CURLUE_URLDECODE:
-    return "URL decode error";
-  case CURLUE_OUT_OF_MEMORY:
-    return "Out of memory";
-  case CURLUE_UNKNOWN_PART:
-    return "Unknown URL part";
-  case CURLUE_NO_OPTIONS:
-    return "No options";
-  case CURLUE_NO_SCHEME:
-    return "No scheme";
-  case CURLUE_NO_USER:
-    return "No user";
-  case CURLUE_NO_PASSWORD:
-    return "No password";
-  case CURLUE_NO_HOST:
-    return "No host";
-  case CURLUE_NO_PORT:
-    return "No port";
-  case CURLUE_NO_QUERY:
-    return "No query";
-  case CURLUE_NO_FRAGMENT:
-    return "No fragment";
-  case CURLUE_NO_ZONEID:
-    return "No zoneid";
-  case CURLUE_BAD_HOSTNAME:
-    return "Bad hostname";
+    case CURLUE_BAD_HANDLE:
+      return "Bad handle";
+    case CURLUE_MALFORMED_INPUT:
+      return "Malformed input";
+    case CURLUE_BAD_PORT_NUMBER:
+      return "Bad port number";
+    case CURLUE_UNSUPPORTED_SCHEME:
+      return "Unsupported scheme";
+    case CURLUE_URLDECODE:
+      return "URL decode error";
+    case CURLUE_OUT_OF_MEMORY:
+      return "Out of memory";
+    case CURLUE_UNKNOWN_PART:
+      return "Unknown URL part";
+    case CURLUE_NO_OPTIONS:
+      return "No options";
+    case CURLUE_NO_SCHEME:
+      return "No scheme";
+    case CURLUE_NO_USER:
+      return "No user";
+    case CURLUE_NO_PASSWORD:
+      return "No password";
+    case CURLUE_NO_HOST:
+      return "No host";
+    case CURLUE_NO_PORT:
+      return "No port";
+    case CURLUE_NO_QUERY:
+      return "No query";
+    case CURLUE_NO_FRAGMENT:
+      return "No fragment";
+    case CURLUE_NO_ZONEID:
+      return "No zoneid";
+    case CURLUE_BAD_HOSTNAME:
+      return "Bad hostname";
 #ifdef CURLUE_LACKS_IDN
-  case CURLUE_LACKS_IDN:
-    return "IDN support not available";
+    case CURLUE_LACKS_IDN:
+      return "IDN support not available";
 #endif
-  default:
-    return "URL error";
+    default:
+      return "URL error";
   }
 }
 
 static bool is_missing(CURLUcode rc) {
-  return rc == CURLUE_NO_SCHEME || rc == CURLUE_NO_USER ||
-         rc == CURLUE_NO_PASSWORD || rc == CURLUE_NO_OPTIONS ||
-         rc == CURLUE_NO_HOST || rc == CURLUE_NO_PORT ||
-         rc == CURLUE_NO_QUERY || rc == CURLUE_NO_FRAGMENT ||
+  return rc == CURLUE_NO_SCHEME || rc == CURLUE_NO_USER || rc == CURLUE_NO_PASSWORD || rc == CURLUE_NO_OPTIONS ||
+         rc == CURLUE_NO_HOST || rc == CURLUE_NO_PORT || rc == CURLUE_NO_QUERY || rc == CURLUE_NO_FRAGMENT ||
          rc == CURLUE_NO_ZONEID;
 }
 
@@ -118,27 +116,27 @@ static void throw_curl_error(CURLUcode code) {
   const char *msg = curlu_strerror(code);
 
   switch (code) {
-  case CURLUE_BAD_HOSTNAME:
-  case CURLUE_MALFORMED_INPUT:
-  case CURLUE_BAD_PORT_NUMBER:
-  case CURLUE_UNSUPPORTED_SCHEME:
-  case CURLUE_URLDECODE:
-  case CURLUE_NO_SCHEME:
-    throw std::invalid_argument(msg);
+    case CURLUE_BAD_HOSTNAME:
+    case CURLUE_MALFORMED_INPUT:
+    case CURLUE_BAD_PORT_NUMBER:
+    case CURLUE_UNSUPPORTED_SCHEME:
+    case CURLUE_URLDECODE:
+    case CURLUE_NO_SCHEME:
+      throw std::invalid_argument(msg);
 
 #ifdef CURLUE_LACKS_IDN
-  case CURLUE_LACKS_IDN:
-    throw std::runtime_error(msg);
+    case CURLUE_LACKS_IDN:
+      throw std::runtime_error(msg);
 #endif
 
-  case CURLUE_OUT_OF_MEMORY:
-    throw std::bad_alloc();
+    case CURLUE_OUT_OF_MEMORY:
+      throw std::bad_alloc();
 
-  case CURLUE_UNKNOWN_PART:
-    throw nb::key_error(msg);
+    case CURLUE_UNKNOWN_PART:
+      throw nb::key_error(msg);
 
-  default:
-    throw std::runtime_error(msg);
+    default:
+      throw std::runtime_error(msg);
   }
 }
 
@@ -166,7 +164,9 @@ struct CurlURL {
   CurlURL(const CurlURL &) = delete;
   CurlURL &operator=(const CurlURL &) = delete;
 
-  ~CurlURL() { curl_url_cleanup(handle); }
+  ~CurlURL() {
+    curl_url_cleanup(handle);
+  }
 
   nb::object get_impl(CURLUPart part, unsigned int flags) const {
     char *out = nullptr;
@@ -234,8 +234,8 @@ struct CurlURL {
     }
   }
 
-  nb::object get(std::string_view key, bool decode = false, bool encode = false,
-                 bool punycode = false, bool empty = false) const {
+  nb::object get(std::string_view key, bool decode = false, bool encode = false, bool punycode = false,
+                 bool empty = false) const {
     unsigned int flags = 0;
 
     if (decode)
@@ -290,12 +290,10 @@ struct CurlURL {
   }
 };
 
-#define BIND_URL_PART(name, CURL_PART)                                         \
-  .def_prop_rw(                                                                \
-      name, [](const CurlURL &u) { return u.get_part(CURL_PART); },            \
-      [](CurlURL &u, std::optional<std::string_view> v) {                      \
-        u.set_part(CURL_PART, v);                                              \
-      })
+#define BIND_URL_PART(name, CURL_PART)                              \
+  .def_prop_rw(                                                     \
+      name, [](const CurlURL &u) { return u.get_part(CURL_PART); }, \
+      [](CurlURL &u, std::optional<std::string_view> v) { u.set_part(CURL_PART, v); })
 
 NB_MODULE(redc_ext_url, m) {
   nb::class_<CurlURL>(m, "CurlURL",
@@ -362,16 +360,11 @@ Args:
         URL to parse
 )doc")
 
-          BIND_URL_PART("scheme", CURLUPART_SCHEME)
-              BIND_URL_PART("user", CURLUPART_USER)
-                  BIND_URL_PART("password", CURLUPART_PASSWORD)
-                      BIND_URL_PART("options", CURLUPART_OPTIONS)
-                          BIND_URL_PART("host", CURLUPART_HOST)
-                              BIND_URL_PART("zoneid", CURLUPART_ZONEID)
-                                  BIND_URL_PART("path", CURLUPART_PATH)
-                                      BIND_URL_PART("query", CURLUPART_QUERY)
-                                          BIND_URL_PART("fragment",
-                                                        CURLUPART_FRAGMENT)
+          BIND_URL_PART("scheme", CURLUPART_SCHEME) BIND_URL_PART("user", CURLUPART_USER)
+              BIND_URL_PART("password", CURLUPART_PASSWORD) BIND_URL_PART("options", CURLUPART_OPTIONS)
+                  BIND_URL_PART("host", CURLUPART_HOST) BIND_URL_PART("zoneid", CURLUPART_ZONEID)
+                      BIND_URL_PART("path", CURLUPART_PATH) BIND_URL_PART("query", CURLUPART_QUERY)
+                          BIND_URL_PART("fragment", CURLUPART_FRAGMENT)
 
       .def_prop_rw("port", &CurlURL::get_port, &CurlURL::set_port,
                    R"doc(
@@ -382,9 +375,8 @@ Returns:
         The port number if present
 )doc")
 
-      .def("get", &CurlURL::get, nb::arg("part"), nb::arg("decode") = false,
-           nb::arg("encode") = false, nb::arg("punycode") = false,
-           nb::arg("empty") = false,
+      .def("get", &CurlURL::get, nb::arg("part"), nb::arg("decode") = false, nb::arg("encode") = false,
+           nb::arg("punycode") = false, nb::arg("empty") = false,
            R"doc(
 Get a URL component dynamically.
 
@@ -486,8 +478,7 @@ Args:
         New URL to parse
 )doc")
       .def_static(
-          "is_valid_url", [](const char *url) { return is_valid_url(url); },
-          nb::arg("url"),
+          "is_valid_url", [](const char *url) { return is_valid_url(url); }, nb::arg("url"),
           R"doc(
 Check if a URL is valid.
 
@@ -507,8 +498,6 @@ Returns:
         The reconstructed URL
 )doc")
 
-      .def("__repr__", [](const CurlURL &u) {
-        return nb::str("<CurlURL '") + u.str() + nb::str("'>");
-      })
+      .def("__repr__", [](const CurlURL &u) { return nb::str("<CurlURL '") + u.str() + nb::str("'>"); })
       .freeze();
 }

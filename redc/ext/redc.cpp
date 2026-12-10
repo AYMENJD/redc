@@ -16,18 +16,18 @@ static long get_http_version_bit(const char *version) {
   }
 
   switch (version[0]) {
-  case '3':
-    return CURL_HTTP_VERSION_3;
-  case '2':
-    return CURL_HTTP_VERSION_2_0;
-  case '1':
-    if (version[1] == '.' && version[2] == '1') {
-      return CURL_HTTP_VERSION_1_1;
-    }
+    case '3':
+      return CURL_HTTP_VERSION_3;
+    case '2':
+      return CURL_HTTP_VERSION_2_0;
+    case '1':
+      if (version[1] == '.' && version[2] == '1') {
+        return CURL_HTTP_VERSION_1_1;
+      }
 
-    return CURL_HTTP_VERSION_1_0;
-  default:
-    return CURL_HTTP_VERSION_NONE;
+      return CURL_HTTP_VERSION_1_0;
+    default:
+      return CURL_HTTP_VERSION_NONE;
   }
 }
 
@@ -37,39 +37,37 @@ static long ssl_version_value(const char *version, const char *name) {
   }
 
   switch (version[0]) {
-  case 'd':
-    if (version[1] == 'e' && version[2] == 'f' && version[3] == 'a' &&
-        version[4] == 'u' && version[5] == 'l' && version[6] == 't' &&
-        version[7] == '\0') {
-      return CURL_SSLVERSION_DEFAULT;
-    }
-    break;
-  case '1':
-    if (version[1] == '.') {
-      switch (version[2]) {
-      case '0':
-        if (version[3] == '\0')
-          return CURL_SSLVERSION_TLSv1_0;
-        break;
-      case '1':
-        if (version[3] == '\0')
-          return CURL_SSLVERSION_TLSv1_1;
-        break;
-      case '2':
-        if (version[3] == '\0')
-          return CURL_SSLVERSION_TLSv1_2;
-        break;
-      case '3':
-        if (version[3] == '\0')
-          return CURL_SSLVERSION_TLSv1_3;
-        break;
+    case 'd':
+      if (version[1] == 'e' && version[2] == 'f' && version[3] == 'a' && version[4] == 'u' && version[5] == 'l' &&
+          version[6] == 't' && version[7] == '\0') {
+        return CURL_SSLVERSION_DEFAULT;
       }
-    }
-    break;
+      break;
+    case '1':
+      if (version[1] == '.') {
+        switch (version[2]) {
+          case '0':
+            if (version[3] == '\0')
+              return CURL_SSLVERSION_TLSv1_0;
+            break;
+          case '1':
+            if (version[3] == '\0')
+              return CURL_SSLVERSION_TLSv1_1;
+            break;
+          case '2':
+            if (version[3] == '\0')
+              return CURL_SSLVERSION_TLSv1_2;
+            break;
+          case '3':
+            if (version[3] == '\0')
+              return CURL_SSLVERSION_TLSv1_3;
+            break;
+        }
+      }
+      break;
   }
 
-  throw std::invalid_argument(
-      string(name) + " must be one of 'default', '1.0', '1.1', '1.2', '1.3'");
+  throw std::invalid_argument(string(name) + " must be one of 'default', '1.0', '1.1', '1.2', '1.3'");
 }
 
 static long ip_resolve_value(const char *ip_version) {
@@ -78,21 +76,21 @@ static long ip_resolve_value(const char *ip_version) {
   }
 
   switch (ip_version[0]) {
-  case 'a':
-    if (ip_version[1] == 'n' && ip_version[2] == 'y' && ip_version[3] == '\0') {
-      return CURL_IPRESOLVE_WHATEVER;
-    }
-    break;
-  case '4':
-    if (ip_version[1] == '\0') {
-      return CURL_IPRESOLVE_V4;
-    }
-    break;
-  case '6':
-    if (ip_version[1] == '\0') {
-      return CURL_IPRESOLVE_V6;
-    }
-    break;
+    case 'a':
+      if (ip_version[1] == 'n' && ip_version[2] == 'y' && ip_version[3] == '\0') {
+        return CURL_IPRESOLVE_WHATEVER;
+      }
+      break;
+    case '4':
+      if (ip_version[1] == '\0') {
+        return CURL_IPRESOLVE_V4;
+      }
+      break;
+    case '6':
+      if (ip_version[1] == '\0') {
+        return CURL_IPRESOLVE_V6;
+      }
+      break;
   }
 
   throw std::invalid_argument("ip_version must be one of 'any', '4', '6'");
@@ -109,27 +107,28 @@ static long ssl_version_bits(const char *version, const char *version_max) {
 
 static const char *get_http_version_from_bit(long version) {
   switch (version) {
-  case CURL_HTTP_VERSION_1_0:
-    return "1";
-  case CURL_HTTP_VERSION_1_1:
-    return "1.1";
-  case CURL_HTTP_VERSION_2_0:
-    return "2";
-  case CURL_HTTP_VERSION_3:
-    return "3";
-  default:
-    return nullptr;
+    case CURL_HTTP_VERSION_1_0:
+      return "1";
+    case CURL_HTTP_VERSION_1_1:
+      return "1.1";
+    case CURL_HTTP_VERSION_2_0:
+      return "2";
+    case CURL_HTTP_VERSION_3:
+      return "3";
+    default:
+      return nullptr;
   }
 }
 
-RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
-           const long &max_total_connections, const long &max_host_connections,
-           const long &max_idle_connections, const long &max_concurrent_streams,
-           const long &pool_min_size, const long &pool_max_size,
-           const bool &threaded)
-    : alive_(std::make_shared<std::atomic<bool>>(true)),
-      session_enabled_(persist_cookies), threaded_mode_(threaded),
-      handle_pool_(pool_max_size), queue_(pool_max_size), result_queue_(64) {
+RedC::RedC(const long &read_buffer_size, const bool &persist_cookies, const long &max_total_connections,
+           const long &max_host_connections, const long &max_idle_connections, const long &max_concurrent_streams,
+           const long &pool_min_size, const long &pool_max_size, const bool &threaded)
+    : alive_(std::make_shared<std::atomic<bool>>(true))
+    , session_enabled_(persist_cookies)
+    , threaded_mode_(threaded)
+    , handle_pool_(pool_max_size)
+    , queue_(pool_max_size)
+    , result_queue_(64) {
   {
     acq_gil gil;
     if (!gil.is_valid()) {
@@ -150,10 +149,8 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
       loop_remove_writer_ = loop_.attr("remove_writer");
       loop_call_later_ = loop_.attr("call_later");
 
-      socket_event_callback_ = nb::cpp_function(
-          [this](int fd, int action) { this->on_socket_event(fd, action); });
-      timer_event_callback_ =
-          nb::cpp_function([this]() { this->on_timer_event(); });
+      socket_event_callback_ = nb::cpp_function([this](int fd, int action) { this->on_socket_event(fd, action); });
+      timer_event_callback_ = nb::cpp_function([this]() { this->on_timer_event(); });
     } else {
       drain_callback_ = nb::cpp_function([this, alive = alive_]() {
         if (alive->load(std::memory_order_acquire)) {
@@ -174,28 +171,22 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies,
   }
 
   curl_multi_setopt(multi_handle_, CURLMOPT_PIPELINING, CURLPIPE_MULTIPLEX);
-  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_TOTAL_CONNECTIONS,
-                    max_total_connections);
-  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_HOST_CONNECTIONS,
-                    max_host_connections);
+  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_TOTAL_CONNECTIONS, max_total_connections);
+  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_HOST_CONNECTIONS, max_host_connections);
   curl_multi_setopt(multi_handle_, CURLMOPT_MAXCONNECTS, max_idle_connections);
-  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_CONCURRENT_STREAMS,
-                    max_concurrent_streams);
+  curl_multi_setopt(multi_handle_, CURLMOPT_MAX_CONCURRENT_STREAMS, max_concurrent_streams);
 
   if (!threaded_mode_) {
-    curl_multi_setopt(multi_handle_, CURLMOPT_SOCKETFUNCTION,
-                      RedC::socket_callback);
+    curl_multi_setopt(multi_handle_, CURLMOPT_SOCKETFUNCTION, RedC::socket_callback);
     curl_multi_setopt(multi_handle_, CURLMOPT_SOCKETDATA, this);
-    curl_multi_setopt(multi_handle_, CURLMOPT_TIMERFUNCTION,
-                      RedC::timer_callback);
+    curl_multi_setopt(multi_handle_, CURLMOPT_TIMERFUNCTION, RedC::timer_callback);
     curl_multi_setopt(multi_handle_, CURLMOPT_TIMERDATA, this);
   }
 
   share_handle_ = curl_share_init();
   if (share_handle_) {
     curl_share_setopt(share_handle_, CURLSHOPT_LOCKFUNC, RedC::share_lock_cb);
-    curl_share_setopt(share_handle_, CURLSHOPT_UNLOCKFUNC,
-                      RedC::share_unlock_cb);
+    curl_share_setopt(share_handle_, CURLSHOPT_UNLOCKFUNC, RedC::share_unlock_cb);
     curl_share_setopt(share_handle_, CURLSHOPT_USERDATA, this);
 
     if (session_enabled_) {
@@ -230,7 +221,9 @@ RedC::~RedC() {
   this->close();
 }
 
-bool RedC::is_running() { return running_; }
+bool RedC::is_running() {
+  return running_;
+}
 
 CURL *RedC::create_handle() {
   CURL *easy = curl_easy_init();
@@ -325,8 +318,7 @@ void RedC::close() {
   }
 }
 
-void RedC::share_lock_cb(CURL *handle, curl_lock_data data,
-                         curl_lock_access access, RedC *self) {
+void RedC::share_lock_cb(CURL *handle, curl_lock_data data, curl_lock_access access, RedC *self) {
   self->share_mutex_.lock();
 }
 
@@ -354,8 +346,7 @@ py_dict RedC::parse_cookie_string(const char *cookie_line) {
 
   while (*p && field_count < 7) {
     fields[field_count++] = p;
-    const char *tab =
-        reinterpret_cast<const char *>(std::memchr(p, '\t', std::strlen(p)));
+    const char *tab = reinterpret_cast<const char *>(std::memchr(p, '\t', std::strlen(p)));
     if (!tab)
       break;
     p = tab + 1;
@@ -383,9 +374,7 @@ py_dict RedC::parse_cookie_string(const char *cookie_line) {
     }
 
     const char *name_start = fields[5];
-    const char *name_end = (field_count > 6)
-                               ? fields[6] - 1
-                               : name_start + std::strlen(name_start);
+    const char *name_end = (field_count > 6) ? fields[6] - 1 : name_start + std::strlen(name_start);
     cookie["name"] = string(name_start, name_end - name_start);
 
     if (field_count > 6) {
@@ -482,8 +471,7 @@ void RedC::apply_socket_changes() {
   pending_socket_changes_.clear();
 }
 
-int RedC::socket_callback(CURL *e, curl_socket_t s, int what, void *userp,
-                          void *socketp) {
+int RedC::socket_callback(CURL *e, curl_socket_t s, int what, void *userp, void *socketp) {
   RedC *self = static_cast<RedC *>(userp);
   SocketState *state = static_cast<SocketState *>(socketp);
 
@@ -641,16 +629,14 @@ void RedC::process_completed_transfers() {
   }
 }
 
-Result RedC::create_result(CURL *easy, CURLcode curl_code,
-                           std::unique_ptr<Request> req) {
+Result RedC::create_result(CURL *easy, CURLcode curl_code, std::unique_ptr<Request> req) {
   long response_code = -1, http_version = 0, redirect_count = 0;
   long primary_port = 0, local_port = 0;
   char *url = nullptr;
   char *primary_ip = nullptr;
   char *local_ip = nullptr;
 
-  curl_off_t dns_time = 0, connect_time = 0, tls_time = 0,
-             starttransfer_time = 0, redirect_time = 0, download_size = 0,
+  curl_off_t dns_time = 0, connect_time = 0, tls_time = 0, starttransfer_time = 0, redirect_time = 0, download_size = 0,
              download_speed = 0, upload_size = 0, upload_speed = 0, elapsed = 0;
 
   if (curl_code == CURLE_OK) {
@@ -693,28 +679,25 @@ Result RedC::create_result(CURL *easy, CURLcode curl_code,
 // Byte classes mirroring Python's str.splitlines() / str.strip() for latin-1
 // text, so the fast parser is a drop-in for Headers.parse_last_header().
 static inline bool py_is_space(unsigned char c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' ||
-         c == '\f' || c == 0x85 || c == 0xA0;
+  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' || c == 0x85 || c == 0xA0;
 }
 static inline bool py_is_linebreak(unsigned char c) {
-  return c == '\n' || c == '\r' || c == '\v' || c == '\f' || c == 0x1C ||
-         c == 0x1D || c == 0x1E || c == 0x85;
+  return c == '\n' || c == '\r' || c == '\v' || c == '\f' || c == 0x1C || c == 0x1D || c == 0x1E || c == 0x85;
 }
 static inline bool is_non_combinable(const char *k, size_t n) {
   switch (n) {
-  case 10:
-    return memcmp(k, "set-cookie", 10) == 0;
-  case 16:
-    return memcmp(k, "www-authenticate", 16) == 0;
-  case 18:
-    return memcmp(k, "proxy-authenticate", 18) == 0;
+    case 10:
+      return memcmp(k, "set-cookie", 10) == 0;
+    case 16:
+      return memcmp(k, "www-authenticate", 16) == 0;
+    case 18:
+      return memcmp(k, "proxy-authenticate", 18) == 0;
   }
   return false;
 }
 
 // str.strip() over a latin-1 range -> [vs, ve)
-static inline void py_strip(const char *vs, const char *ve, const char *&outs,
-                            const char *&oute) {
+static inline void py_strip(const char *vs, const char *ve, const char *&outs, const char *&oute) {
   while (vs < ve && py_is_space(static_cast<unsigned char>(vs[0])))
     ++vs;
   while (ve > vs && py_is_space(static_cast<unsigned char>(ve[-1])))
@@ -783,8 +766,7 @@ static py_str make_lower_key(const char *p, size_t n) {
   // intern the raw object first (the call may swap it for an existing interned
   // string and manages refcounts on its single strong reference), then adopt
   // it.
-  PyObject *kp =
-      PyUnicode_DecodeLatin1(buf, static_cast<Py_ssize_t>(n), nullptr);
+  PyObject *kp = PyUnicode_DecodeLatin1(buf, static_cast<Py_ssize_t>(n), nullptr);
   if (!kp)
     nb::detail::raise_python_error();
   PyUnicode_InternInPlace(&kp);
@@ -795,8 +777,7 @@ static py_str make_lower_key(const char *p, size_t n) {
 // Headers.parse_last_header() and return it as a `Headers` instance filled at C
 // level (keys lowercased and interned, duplicates joined with ", ",
 // non-combinable headers collected in a list).
-static py_object build_headers(nb::handle headers_cls, const char *data,
-                               size_t len, py_str &http_version,
+static py_object build_headers(nb::handle headers_cls, const char *data, size_t len, py_str &http_version,
                                long &status_code) {
   http_version = py_str("");
   status_code = 0;
@@ -834,8 +815,7 @@ static py_object build_headers(nb::handle headers_cls, const char *data,
 
   // A dict subclass instance without __init__ (Headers.__init__ only calls
   // update()).
-  PyObject *h = PyDict_Type.tp_new(
-      reinterpret_cast<PyTypeObject *>(headers_cls.ptr()), nullptr, nullptr);
+  PyObject *h = PyDict_Type.tp_new(reinterpret_cast<PyTypeObject *>(headers_cls.ptr()), nullptr, nullptr);
   if (!h)
     nb::detail::raise_python_error();
   py_object headers = nb::steal<py_object>(h);
@@ -881,8 +861,7 @@ static py_object build_headers(nb::handle headers_cls, const char *data,
       if (sp) {
         // parts = status_line.split(" ", 2) -> int(parts[1]) is the 2nd token
         // only
-        const char *tok_end = static_cast<const char *>(
-            memchr(sp + 1, ' ', static_cast<size_t>(le - (sp + 1))));
+        const char *tok_end = static_cast<const char *>(memchr(sp + 1, ' ', static_cast<size_t>(le - (sp + 1))));
         status_code = py_int_or_zero(sp + 1, tok_end ? tok_end : le);
       }
       continue;
@@ -904,9 +883,7 @@ static py_object build_headers(nb::handle headers_cls, const char *data,
         nb::detail::raise_python_error();
       if (PyDict_SetItem(dict, key.ptr(), val.ptr()) < 0)
         nb::detail::raise_python_error();
-    } else if (is_non_combinable(
-                   PyUnicode_AsUTF8(key.ptr()),
-                   static_cast<size_t>(PyUnicode_GET_LENGTH(key.ptr())))) {
+    } else if (is_non_combinable(PyUnicode_AsUTF8(key.ptr()), static_cast<size_t>(PyUnicode_GET_LENGTH(key.ptr())))) {
       if (PyList_Check(prev)) {
         if (PyList_Append(prev, val.ptr()) < 0)
           nb::detail::raise_python_error();
@@ -946,43 +923,32 @@ static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
 
   // raw header bytes are only needed to rebuild the redirect chain
   const py_bytes headers =
-      r.redirect_count > 0
-          ? py_bytes(r.request->headers.data(), r.request->headers.size())
-          : py_bytes("");
+      r.redirect_count > 0 ? py_bytes(r.request->headers.data(), r.request->headers.size()) : py_bytes("");
 
   r.request->finalize_body();
-  const py_bytes body =
-      r.request->body_direct
-          ? nb::borrow<py_bytes>(r.request->body_obj)
-          : py_bytes(r.request->response.data(), r.request->response.size());
+  const py_bytes body = r.request->body_direct ? nb::borrow<py_bytes>(r.request->body_obj)
+                                               : py_bytes(r.request->response.data(), r.request->response.size());
 
   const py_str curl_error =
-      success ? py_str("")
-              : py_str(r.request->errbuf[0] ? r.request->errbuf
-                                            : curl_easy_strerror(r.curl_code));
+      success ? py_str("") : py_str(r.request->errbuf[0] ? r.request->errbuf : curl_easy_strerror(r.curl_code));
 
-  const auto verbose_out = py_bytes(r.request->verbose_output.data(),
-                                    r.request->verbose_output.size());
+  const auto verbose_out = py_bytes(r.request->verbose_output.data(), r.request->verbose_output.size());
 
   // Final header block, parsed in C into a Headers instance.
   py_str status_http_version("");
   long status_code_from_headers = 0;
   py_object parsed = nb::none();
   if (!r.request->headers.empty()) {
-    parsed = build_headers(headers_cls, r.request->headers.data(),
-                           r.request->headers.size(), status_http_version,
+    parsed = build_headers(headers_cls, r.request->headers.data(), r.request->headers.size(), status_http_version,
                            status_code_from_headers);
   }
 
-  return nb::make_tuple(
-      status_code, headers, body, r.url,
-      get_http_version_from_bit(r.http_version), r.primary_ip, r.primary_port,
-      r.local_ip, r.local_port, r.redirect_count, r.dns_time, r.connect_time,
-      r.tls_time, r.starttransfer_time, r.redirect_time, r.download_size,
-      r.download_speed, r.upload_size, r.upload_speed, r.elapsed,
-      static_cast<int>(r.curl_code), curl_error, verbose_out, parsed,
-      status_http_version, status_code_from_headers,
-      py_bytes(r.request->trailers.data(), r.request->trailers.size()));
+  return nb::make_tuple(status_code, headers, body, r.url, get_http_version_from_bit(r.http_version), r.primary_ip,
+                        r.primary_port, r.local_ip, r.local_port, r.redirect_count, r.dns_time, r.connect_time,
+                        r.tls_time, r.starttransfer_time, r.redirect_time, r.download_size, r.download_speed,
+                        r.upload_size, r.upload_speed, r.elapsed, static_cast<int>(r.curl_code), curl_error,
+                        verbose_out, parsed, status_http_version, status_code_from_headers,
+                        py_bytes(r.request->trailers.data(), r.request->trailers.size()));
 }
 
 static void set_future_exception(Request &request, nb::handle exc) {
@@ -1020,28 +986,24 @@ void RedC::complete_request_future(Result &req) {
     PyErr_Clear();
     set_future_exception(*req.request, exc);
   } catch (const std::exception &e) {
-    py_object exc =
-        nb::steal(PyObject_CallFunction(PyExc_RuntimeError, "s", e.what()));
+    py_object exc = nb::steal(PyObject_CallFunction(PyExc_RuntimeError, "s", e.what()));
     set_future_exception(*req.request, exc);
   } catch (...) {
-    py_object exc = nb::steal(PyObject_CallFunction(
-        PyExc_RuntimeError, "s", "unknown error while completing the request"));
+    py_object exc =
+        nb::steal(PyObject_CallFunction(PyExc_RuntimeError, "s", "unknown error while completing the request"));
     set_future_exception(*req.request, exc);
   }
 }
 
-py_object RedC::request(
-    const char *method, const char *url, const py_object &params,
-    const py_object &raw_data, const py_object &data, const py_object &files,
-    const py_object &headers, const py_object &cookies,
-    const char *http_version, const char *ssl_version,
-    const char *ssl_version_max, const long &timeout_ms,
-    const long &connect_timeout_ms, const py_object &allow_redirects,
-    const char *proxy_url, const char *no_proxy, const bool &no_proxy_set,
-    const char *interface_name, const char *unix_socket, const char *ip_version,
-    const py_object &auth, const bool &verify, const char *cert,
-    const py_object &stream_callback, const py_object &progress_callback,
-    const bool &verbose, const bool &keep_alive, const char *tls_groups) {
+py_object RedC::request(const char *method, const char *url, const py_object &params, const py_object &raw_data,
+                        const py_object &data, const py_object &files, const py_object &headers,
+                        const py_object &cookies, const char *http_version, const char *ssl_version,
+                        const char *ssl_version_max, const long &timeout_ms, const long &connect_timeout_ms,
+                        const py_object &allow_redirects, const char *proxy_url, const char *no_proxy,
+                        const bool &no_proxy_set, const char *interface_name, const char *unix_socket,
+                        const char *ip_version, const py_object &auth, const bool &verify, const char *cert,
+                        const py_object &stream_callback, const py_object &progress_callback, const bool &verbose,
+                        const bool &keep_alive, const char *tls_groups) {
   CHECK_RUNNING();
 
   if (isNullOrEmpty(method) || isNullOrEmpty(url)) {
@@ -1049,8 +1011,8 @@ py_object RedC::request(
   }
 
   CURL *easy = get_handle();
-  bool handed_off = false; // easy handle is owned by the multi/active map now
-  bool will_kick = false;  // asyncio backend: start this transfer right now
+  bool handed_off = false;  // easy handle is owned by the multi/active map now
+  bool will_kick = false;   // asyncio backend: start this transfer right now
   py_object result_future;
 
   const bool is_head = (strcmp(method, "HEAD") == 0);
@@ -1060,19 +1022,16 @@ py_object RedC::request(
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
     curl_easy_setopt(easy, CURLOPT_URL, url);
 
-#if LIBCURL_VERSION_NUM >= 0x075500 // 7.85.0+
+#if LIBCURL_VERSION_NUM >= 0x075500  // 7.85.0+
     curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https,file");
     curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 #else
-    curl_easy_setopt(easy, CURLOPT_PROTOCOLS,
-                     CURLPROTO_HTTP | CURLPROTO_HTTPS | CURLPROTO_FILE);
-    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS,
-                     CURLPROTO_HTTP | CURLPROTO_HTTPS);
+    curl_easy_setopt(easy, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS | CURLPROTO_FILE);
+    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
 #endif
 
     curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, method);
-    curl_easy_setopt(easy, CURLOPT_HTTP_VERSION,
-                     get_http_version_bit(http_version));
+    curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, get_http_version_bit(http_version));
 
     long ssl_bits = ssl_version_bits(ssl_version, ssl_version_max);
     if (ssl_bits != 0) {
@@ -1080,7 +1039,7 @@ py_object RedC::request(
     }
 
     if (!isNullOrEmpty(tls_groups)) {
-#if LIBCURL_VERSION_NUM >= 0x074D00 // 7.73.0+
+#if LIBCURL_VERSION_NUM >= 0x074D00  // 7.73.0+
       curl_easy_setopt(easy, CURLOPT_SSL_EC_CURVES, tls_groups);
 #else
       throw std::invalid_argument("tls_groups needs libcurl 7.73.0 or later");
@@ -1107,8 +1066,7 @@ py_object RedC::request(
     // (libcurl exempts HEAD itself). The write callback still enforces the
     // limit when the length is unknown.
     if (stream_callback.is_none()) {
-      curl_easy_setopt(easy, CURLOPT_MAXFILESIZE_LARGE,
-                       (curl_off_t)MAX_RESPONSE_SIZE);
+      curl_easy_setopt(easy, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)MAX_RESPONSE_SIZE);
     }
 
     if (session_enabled_) {
@@ -1148,8 +1106,7 @@ py_object RedC::request(
       curl_easy_setopt(easy, CURLOPT_PROXY, proxy_url);
     }
     if (no_proxy_set) {
-      curl_easy_setopt(easy, CURLOPT_NOPROXY,
-                       no_proxy != nullptr ? no_proxy : "");
+      curl_easy_setopt(easy, CURLOPT_NOPROXY, no_proxy != nullptr ? no_proxy : "");
     }
     if (!isNullOrEmpty(interface_name)) {
       curl_easy_setopt(easy, CURLOPT_INTERFACE, interface_name);
@@ -1205,8 +1162,7 @@ py_object RedC::request(
       if (req->has_progress_callback) {
         curl_easy_setopt(easy, CURLOPT_XFERINFODATA, req.get());
         curl_easy_setopt(easy, CURLOPT_NOPROGRESS, 0L);
-        curl_easy_setopt(easy, CURLOPT_XFERINFOFUNCTION,
-                         &RedC::progress_callback);
+        curl_easy_setopt(easy, CURLOPT_XFERINFOFUNCTION, &RedC::progress_callback);
       } else {
         curl_easy_setopt(easy, CURLOPT_NOPROGRESS, 1L);
       }
@@ -1223,15 +1179,13 @@ py_object RedC::request(
       // concurrency the coalescing timer tick (one pass per loop iteration for
       // every newly added request) beats one kick per request.
       will_kick = active_requests_.empty();
-      kicking_ =
-          true; // defer the "run now" timer add_handle() is about to ask for
+      kicking_ = true;  // defer the "run now" timer add_handle() is about to ask for
       CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
       kicking_ = false;
       if (mcurl_code != CURLM_OK) {
         deferred_zero_ = false;
         const char *err = curl_multi_strerror(mcurl_code);
-        throw std::runtime_error(string("CURLM error: ") +
-                                 (err ? err : "unknown"));
+        throw std::runtime_error(string("CURLM error: ") + (err ? err : "unknown"));
       }
 
       active_requests_.emplace(easy, std::move(req));
@@ -1278,7 +1232,7 @@ py_object RedC::request(
       auto it = active_requests_.find(easy);
       if (it != active_requests_.end()) {
         py_object fut = it->second->future;
-        active_requests_.erase(it); // destroys the Request
+        active_requests_.erase(it);  // destroys the Request
         curl_multi_remove_handle(multi_handle_, easy);
         release_handle(easy);
         try {
@@ -1307,7 +1261,7 @@ void RedC::worker_loop() {
     if (!req) {
       return;
     }
-    static auto *graveyard = new std::vector<py_object>(); // never freed
+    static auto *graveyard = new std::vector<py_object>();  // never freed
     auto keep = [&](py_object &o) {
       if (o.is_valid()) {
         graveyard->push_back(std::move(o));
@@ -1344,8 +1298,7 @@ void RedC::worker_loop() {
 
         auto it = active.find(easy);
         if (it != active.end()) {
-          completed_batch_.push_back(
-              create_result(easy, curl_code, std::move(it->second)));
+          completed_batch_.push_back(create_result(easy, curl_code, std::move(it->second)));
           active.erase(it);
         }
         release_handle(easy);
@@ -1401,14 +1354,12 @@ void RedC::worker_loop() {
           acq_gil gil;
           if (gil.is_valid()) {
             try {
-              loop_call_soon_threadsafe_(nb::cpp_function(
-                  [request = std::move(pending.request), mcurl_code]() {
-                    const char *err = curl_multi_strerror(mcurl_code);
+              loop_call_soon_threadsafe_(nb::cpp_function([request = std::move(pending.request), mcurl_code]() {
+                const char *err = curl_multi_strerror(mcurl_code);
 
-                    request->future_set_exception(std::runtime_error(
-                        "CURLM " + std::to_string((int)mcurl_code) + ": " +
-                        (err ? err : "unknown error")));
-                  }));
+                request->future_set_exception(std::runtime_error("CURLM " + std::to_string((int)mcurl_code) + ": " +
+                                                                 (err ? err : "unknown error")));
+              }));
             } catch (...) {
             }
           } else {
@@ -1451,8 +1402,7 @@ void RedC::worker_loop() {
     }
 
     int numfds = 0;
-    curl_multi_poll(multi_handle_, nullptr, 0, static_cast<int>(timeout_ms),
-                    &numfds);
+    curl_multi_poll(multi_handle_, nullptr, 0, static_cast<int>(timeout_ms), &numfds);
     polling_.store(false, std::memory_order_seq_cst);
 
     if (!running_) {
@@ -1495,9 +1445,7 @@ void RedC::worker_loop() {
 
     try {
       loop_call_soon_threadsafe_(
-          nb::cpp_function([future = std::move(request->future)]() {
-            future.attr("cancel")();
-          }));
+          nb::cpp_function([future = std::move(request->future)]() { future.attr("cancel")(); }));
     } catch (...) {
     }
   }
@@ -1541,11 +1489,10 @@ static void record_python_error(Request *req, nb::python_error &e) {
   }
 }
 
-size_t RedC::read_callback(char *buffer, size_t size, size_t nitems,
-                           Request *clientp) {
+size_t RedC::read_callback(char *buffer, size_t size, size_t nitems, Request *clientp) {
   acq_gil gil;
   if (!gil.is_valid() || clientp->body_stream.is_none()) {
-    return 0; // end of input
+    return 0;  // end of input
   }
 
   try {
@@ -1558,8 +1505,7 @@ size_t RedC::read_callback(char *buffer, size_t size, size_t nitems,
   }
 }
 
-size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems,
-                                void *arg) {
+size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg) {
   auto *stream = static_cast<MimeStream *>(arg);
 
   acq_gil gil;
@@ -1581,11 +1527,9 @@ size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems,
   }
 }
 
-size_t RedC::header_callback(char *buffer, size_t size, size_t nitems,
-                             Request *clientp) {
+size_t RedC::header_callback(char *buffer, size_t size, size_t nitems, Request *clientp) {
   size_t total_size = size * nitems;
-  const bool blank =
-      (total_size == 2 && buffer[0] == '\r' && buffer[1] == '\n');
+  const bool blank = (total_size == 2 && buffer[0] == '\r' && buffer[1] == '\n');
 
   if (clientp->saw_header_end) {
     // After the blank line that ends a response's headers, libcurl delivers
@@ -1595,8 +1539,7 @@ size_t RedC::header_callback(char *buffer, size_t size, size_t nitems,
     if (total_size >= 5 && memcmp(buffer, "HTTP/", 5) == 0) {
       clientp->saw_header_end = false;
     } else if (!blank) {
-      clientp->trailers.insert(clientp->trailers.end(), buffer,
-                               buffer + total_size);
+      clientp->trailers.insert(clientp->trailers.end(), buffer, buffer + total_size);
       return total_size;
     } else {
       return total_size;
@@ -1612,27 +1555,25 @@ size_t RedC::header_callback(char *buffer, size_t size, size_t nitems,
   return total_size;
 }
 
-size_t RedC::progress_callback(Request *clientp, curl_off_t dltotal,
-                               curl_off_t dlnow, curl_off_t ultotal,
+size_t RedC::progress_callback(Request *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
                                curl_off_t ulnow) {
   if (clientp->has_progress_callback) {
     try {
       acq_gil gil;
       if (!gil.is_valid()) {
-        return 1; // abort transfer
+        return 1;  // abort transfer
       }
       clientp->progress_callback(dltotal, dlnow, ultotal, ulnow);
     } catch (const std::exception &e) {
       std::cerr << "Error in progress_callback: " << e.what() << std::endl;
-      return 1; // abort transfer
+      return 1;  // abort transfer
     }
   }
 
   return 0;
 }
 
-int RedC::debug_callback(CURL *handle, curl_infotype type, char *data,
-                         size_t size, void *userp) {
+int RedC::debug_callback(CURL *handle, curl_infotype type, char *data, size_t size, void *userp) {
   Request *req = static_cast<Request *>(userp);
   if (type == CURLINFO_TEXT) {
     req->verbose_output.insert(req->verbose_output.end(), data, data + size);
@@ -1640,26 +1581,24 @@ int RedC::debug_callback(CURL *handle, curl_infotype type, char *data,
   return 0;
 }
 
-size_t RedC::write_callback(char *data, size_t size, size_t nmemb,
-                            Request *clientp) {
+size_t RedC::write_callback(char *data, size_t size, size_t nmemb, Request *clientp) {
   size_t total_size = size * nmemb;
   if (clientp->has_stream_callback) {
     try {
       acq_gil gil;
       if (!gil.is_valid()) {
-        return 0; // abort transfer
+        return 0;  // abort transfer
       }
       clientp->stream_callback(py_bytes(data, total_size), total_size);
     } catch (const std::exception &e) {
       std::cerr << "Error in stream_callback: " << e.what() << std::endl;
-      return 0; // abort transfer
+      return 0;  // abort transfer
     }
   } else {
     if (!clientp->content_length_reserved && clientp->easy_handle) {
       clientp->content_length_reserved = true;
       curl_off_t cl = -1;
-      curl_easy_getinfo(clientp->easy_handle,
-                        CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
+      curl_easy_getinfo(clientp->easy_handle, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
       if (cl > 0 && static_cast<size_t>(cl) <= MAX_RESPONSE_SIZE) {
         clientp->reserve_body(static_cast<size_t>(cl), clientp->direct_ok);
       } else if (cl <= 0) {
@@ -1670,10 +1609,9 @@ size_t RedC::write_callback(char *data, size_t size, size_t nmemb,
     }
 
     if (!clientp->append_body(data, total_size)) {
-      std::cerr << "Response exceeded maximum allowed size of "
-                << MAX_RESPONSE_SIZE << " bytes. "
+      std::cerr << "Response exceeded maximum allowed size of " << MAX_RESPONSE_SIZE << " bytes. "
                 << "Use a stream callback instead" << std::endl;
-      return 0; // abort transfer
+      return 0;  // abort transfer
     }
   }
 
@@ -1702,8 +1640,7 @@ string RedC::redc_curl_version() {
     for (const char *const *f = info->feature_names; *f; ++f)
       feats.emplace_back(*f);
 
-    std::sort(feats.begin(), feats.end(),
-              [](const std::string &a, const std::string &b) { return a < b; });
+    std::sort(feats.begin(), feats.end(), [](const std::string &a, const std::string &b) { return a < b; });
 
     version_str << "Features:";
     for (auto &f : feats)
@@ -1820,37 +1757,27 @@ int redc_tp_clear(PyObject *self) {
   return 0;
 }
 
-PyType_Slot slots[] = {{Py_tp_traverse, (void *)redc_tp_traverse},
-                       {Py_tp_clear, (void *)redc_tp_clear},
-                       {0, nullptr}};
+PyType_Slot slots[] = {{Py_tp_traverse, (void *)redc_tp_traverse}, {Py_tp_clear, (void *)redc_tp_clear}, {0, nullptr}};
 
 NB_MODULE(redc_ext, m) {
   nb::class_<RedC>(m, "RedC", nb::type_slots(slots))
-      .def(nb::init<const long &, const bool &, const long &, const long &,
-                    const long &, const long &, const long &, const long &,
-                    const bool &>(),
-           arg("read_buffer_size"), arg("persist_cookies"),
-           arg("max_total_connections"), arg("max_host_connections"),
-           arg("max_idle_connections"), arg("max_concurrent_streams"),
-           arg("pool_min_size"), arg("pool_max_size"), arg("threaded"))
+      .def(nb::init<const long &, const bool &, const long &, const long &, const long &, const long &, const long &,
+                    const long &, const bool &>(),
+           arg("read_buffer_size"), arg("persist_cookies"), arg("max_total_connections"), arg("max_host_connections"),
+           arg("max_idle_connections"), arg("max_concurrent_streams"), arg("pool_min_size"), arg("pool_max_size"),
+           arg("threaded"))
       .def("is_running", &RedC::is_running)
-      .def("request", &RedC::request, arg("method"), arg("url"),
-           arg("params") = nb::none(), arg("raw_data") = nb::none(),
-           arg("data") = nb::none(), arg("files") = nb::none(),
-           arg("headers") = nb::none(), arg("cookies") = nb::none(),
-           arg("http_version") = "3", arg("tls_version") = "default",
-           arg("tls_version_max") = "default", arg("timeout_ms") = 60 * 1000,
-           arg("connect_timeout_ms") = 0, arg("allow_redirects") = true,
-           arg("proxy_url") = "", arg("no_proxy") = "",
-           arg("no_proxy_set") = false, arg("interface") = "",
-           arg("unix_socket") = "", arg("ip_version") = "any",
-           arg("auth") = nb::none(), arg("verify") = true, arg("cert") = "",
-           arg("stream_callback") = nb::none(),
-           arg("progress_callback") = nb::none(), arg("verbose") = false,
-           arg("keep_alive") = true, arg("tls_groups") = "")
+      .def("request", &RedC::request, arg("method"), arg("url"), arg("params") = nb::none(),
+           arg("raw_data") = nb::none(), arg("data") = nb::none(), arg("files") = nb::none(),
+           arg("headers") = nb::none(), arg("cookies") = nb::none(), arg("http_version") = "3",
+           arg("tls_version") = "default", arg("tls_version_max") = "default", arg("timeout_ms") = 60 * 1000,
+           arg("connect_timeout_ms") = 0, arg("allow_redirects") = true, arg("proxy_url") = "", arg("no_proxy") = "",
+           arg("no_proxy_set") = false, arg("interface") = "", arg("unix_socket") = "", arg("ip_version") = "any",
+           arg("auth") = nb::none(), arg("verify") = true, arg("cert") = "", arg("stream_callback") = nb::none(),
+           arg("progress_callback") = nb::none(), arg("verbose") = false, arg("keep_alive") = true,
+           arg("tls_groups") = "")
       .def("get_cookies", &RedC::get_cookies, arg("netscape") = false)
       .def("clear_cookies", &RedC::clear_cookies)
-      .def("curl_version", &RedC::redc_curl_version,
-           nb::call_guard<nb::gil_scoped_release>())
+      .def("curl_version", &RedC::redc_curl_version, nb::call_guard<nb::gil_scoped_release>())
       .def("close", &RedC::close, nb::call_guard<nb::gil_scoped_release>());
 }

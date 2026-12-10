@@ -10,8 +10,7 @@ namespace nb = nanobind;
 // keep-alive). This is only used synchronously inside curl read callbacks,
 // where `mem` is valid for the duration of the call.
 inline nb::memoryview mv_from_buffer(void *mem, Py_ssize_t size) {
-  PyObject *ptr =
-      PyMemoryView_FromMemory(reinterpret_cast<char *>(mem), size, PyBUF_WRITE);
+  PyObject *ptr = PyMemoryView_FromMemory(reinterpret_cast<char *>(mem), size, PyBUF_WRITE);
 
   if (!ptr) {
     nb::detail::raise_python_error();

@@ -5,8 +5,7 @@
 
 namespace nb = nanobind;
 
-void RequestBuilder::set_headers(CURL *easy, const py_object &headers,
-                                 CurlSlist &curl_slist) {
+void RequestBuilder::set_headers(CURL *easy, const py_object &headers, CurlSlist &curl_slist) {
   if (headers.is_none()) {
     return;
   }
@@ -47,7 +46,7 @@ void RequestBuilder::set_cookies(CURL *easy, const py_object &cookies) {
 
   if (!cookie_buf.empty()) {
     curl_easy_setopt(easy, CURLOPT_COOKIE,
-                     cookie_buf.c_str()); // curl does copy the cookie_buf
+                     cookie_buf.c_str());  // curl does copy the cookie_buf
   }
 }
 
@@ -67,8 +66,9 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
     size_t auth_size = auth_tuple.size();
 
     if (auth_size < 2 || auth_size > 3) {
-      throw std::invalid_argument("auth tuple must be ('user', 'pass') or "
-                                  "('user', 'pass', 'type')");
+      throw std::invalid_argument(
+          "auth tuple must be ('user', 'pass') or "
+          "('user', 'pass', 'type')");
     }
 
     string user = get_as_string(auth_tuple[0]);
@@ -106,8 +106,7 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
   }
 }
 
-void RequestBuilder::set_params(CURL *easy, const char *url,
-                                const py_object &params) {
+void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &params) {
   if (params.is_none()) {
     return;
   }
@@ -121,8 +120,7 @@ void RequestBuilder::set_params(CURL *easy, const char *url,
 
   auto append_pair = [&](const string &k, const string &v) {
     string pair = k + "=" + v;
-    CURLUcode rc = curl_url_set(urlp, CURLUPART_QUERY, pair.c_str(),
-                                CURLU_APPENDQUERY | CURLU_URLENCODE);
+    CURLUcode rc = curl_url_set(urlp, CURLUPART_QUERY, pair.c_str(), CURLU_APPENDQUERY | CURLU_URLENCODE);
     if (rc != CURLUE_OK) {
       curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Failed to append query param");
@@ -157,13 +155,11 @@ void RequestBuilder::set_params(CURL *easy, const char *url,
     }
 
   } else if (nb::try_cast(params, l) || nb::try_cast(params, t)) {
-
     for (auto item : params) {
       py_tuple entry;
       if (!nb::try_cast(item, entry) || entry.size() != 2) {
         curl_url_cleanup(urlp);
-        throw std::runtime_error(
-            "curl_url(): params tuple must be (key, value)");
+        throw std::runtime_error("curl_url(): params tuple must be (key, value)");
       }
 
       string k = get_as_string(entry[0]);
@@ -171,24 +167,21 @@ void RequestBuilder::set_params(CURL *easy, const char *url,
     }
 
   } else if (nb::try_cast(params, s_raw)) {
-    if (curl_url_set(urlp, CURLUPART_QUERY, s_raw.c_str(), CURLU_APPENDQUERY) !=
-        CURLUE_OK) {
+    if (curl_url_set(urlp, CURLUPART_QUERY, s_raw.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
       curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Invalid raw query string");
     }
 
   } else if (nb::try_cast(params, b_raw)) {
     string b_str = get_as_string(params);
-    if (curl_url_set(urlp, CURLUPART_QUERY, b_str.c_str(), CURLU_APPENDQUERY) !=
-        CURLUE_OK) {
+    if (curl_url_set(urlp, CURLUPART_QUERY, b_str.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
       curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Invalid raw query string");
     }
 
   } else {
     curl_url_cleanup(urlp);
-    throw std::runtime_error(
-        "curl_url(): params must be dict, list of tuples, or str/bytes");
+    throw std::runtime_error("curl_url(): params must be dict, list of tuples, or str/bytes");
   }
 
   char *final_url = nullptr;
@@ -203,18 +196,14 @@ void RequestBuilder::set_params(CURL *easy, const char *url,
   curl_url_cleanup(urlp);
 }
 
-void RequestBuilder::set_payload(CURL *easy, Request *req,
-                                 const py_object &raw_data,
-                                 const py_object &data,
+void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,
                                  const py_object &files) {
-
   py_bytes raw_bytes;
   if (!raw_data.is_none() && nb::try_cast(raw_data, raw_bytes)) {
     req->raw_data = raw_bytes;
 
     curl_easy_setopt(easy, CURLOPT_POSTFIELDS, raw_bytes.c_str());
-    curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE,
-                     (curl_off_t)raw_bytes.size());
+    curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)raw_bytes.size());
     return;
   }
 
@@ -230,14 +219,12 @@ void RequestBuilder::set_payload(CURL *easy, Request *req,
         for (auto item : data_dict) {
           curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
           string k = get_as_string(item.first);
-          string &v =
-              req->mime_data_store.emplace_back(get_as_string(item.second));
+          string &v = req->mime_data_store.emplace_back(get_as_string(item.second));
 
           curl_mime_name(part, k.c_str());
           curl_mime_data(part, v.c_str(), CURL_ZERO_TERMINATED);
         }
-      } else if (nb::try_cast(data, data_list) ||
-                 nb::try_cast(data, data_tuple)) {
+      } else if (nb::try_cast(data, data_list) || nb::try_cast(data, data_tuple)) {
         for (auto item : data) {
           py_tuple t;
           if (nb::try_cast(item, t) && t.size() == 2) {
@@ -277,8 +264,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req,
             if (t_file.size() >= 4 && nb::try_cast(t_file[3], t_headers)) {
               struct curl_slist *part_headers = nullptr;
               for (auto h : t_headers) {
-                string hs =
-                    get_as_string(h.first) + ": " + get_as_string(h.second);
+                string hs = get_as_string(h.first) + ": " + get_as_string(h.second);
                 part_headers = curl_slist_append(part_headers, hs.c_str());
               }
               curl_mime_headers(part, part_headers, 1);
@@ -317,8 +303,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req,
   py_tuple t_data;
 
   bool is_dict = nb::try_cast(data, d_data);
-  bool is_seq =
-      !is_dict && (nb::try_cast(data, l_data) || nb::try_cast(data, t_data));
+  bool is_seq = !is_dict && (nb::try_cast(data, l_data) || nb::try_cast(data, t_data));
 
   if (!data.is_none() && (is_dict || is_seq)) {
     string &buf = req->post_data_buffer;
@@ -361,8 +346,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req,
   }
 }
 
-void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part,
-                                         const nb::handle &content) {
+void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part, const nb::handle &content) {
   py_bytes b_val;
   string s_val;
 
@@ -376,12 +360,10 @@ void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part,
     curl_mime_data(part, s.c_str(), CURL_ZERO_TERMINATED);
 
   } else if (nb::hasattr(content, "readinto")) {
-    req->mime_streams.emplace_back(
-        MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req});
+    req->mime_streams.emplace_back(MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req});
 
     MimeStream *stream = &req->mime_streams.back();
 
-    curl_mime_data_cb(part, -1, RedC::mime_read_callback, nullptr, nullptr,
-                      stream);
+    curl_mime_data_cb(part, -1, RedC::mime_read_callback, nullptr, nullptr, stream);
   }
 }
