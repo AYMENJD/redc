@@ -1058,7 +1058,6 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, buffer_size_);
 
-    curl_easy_setopt(easy, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
     curl_easy_setopt(easy, CURLOPT_TIMEOUT_MS, timeout_ms);
     curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, &RedC::header_callback);
 

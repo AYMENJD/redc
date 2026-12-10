@@ -183,6 +183,7 @@ cd curl
   --disable-dependency-tracking \
   --enable-silent-rules \
   --enable-symbol-hiding \
+  --disable-ca-native \
   --without-ca-bundle \
   --without-ca-path \
   --without-ca-fallback \

@@ -173,9 +173,11 @@ cd curl
   --disable-dependency-tracking \
   --enable-silent-rules \
   --enable-symbol-hiding \
+  --disable-ca-native \
   --without-ca-bundle \
   --without-ca-path \
   --without-ca-fallback \
+  --without-apple-sectrust \
   --with-openssl \
   --with-ngtcp2 \
   --with-nghttp2 \
