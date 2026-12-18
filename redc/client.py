@@ -104,7 +104,7 @@ class Client:
 
             tls_groups (``str``, *optional*):
                 Key exchange groups for TLS, colon-separated, most preferred first (e.g. ``"X25519MLKEM768:X25519"``).
-                ``None`` sends no list, so OpenSSL uses its own defaults. Default is ``None``
+                ``None`` sends no list, so the TLS library uses its own defaults. Default is ``None``
 
             interface (``str``, *optional*):
                 Local interface name or IP address for outgoing connections.

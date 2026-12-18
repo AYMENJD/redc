@@ -6,14 +6,16 @@ from redc import Client
 from redc.exceptions import CurlError
 
 _HANDSHAKE = re.compile(r"SSL connection using \S+ / \S+ / (\S+)")
+# The same curve under the names the TLS libraries use for it
+_ALIASES = {"prime256v1": "secp256r1", "p-256": "secp256r1", "p-384": "secp384r1", "p-521": "secp521r1"}
 
 
 def _group(response):
-    # The key exchange group libcurl reports for the response's connection.
-    # "prime256v1" and "secp256r1" are the same curve under different names.
+    # The key exchange group libcurl reports for the response's connection, as "secp...".
     match = _HANDSHAKE.search(response.verbose)
     assert match is not None, response.verbose
-    return match.group(1).lower().replace("prime256v1", "secp256r1")
+    name = match.group(1).lower()
+    return _ALIASES.get(name, name)
 
 
 def _client(tls_server, tls_cert, **kwargs):

@@ -5,7 +5,7 @@ JOBS=$(( $(sysctl -n hw.ncpu) - 1 ))
 [ "$JOBS" -lt 1 ] && JOBS=1
 
 # deps
-brew install cmake autoconf automake libtool gettext
+brew install cmake autoconf automake libtool gettext go
 
 export LDFLAGS="-L/usr/local/lib -Wl,-rpath,/usr/local/lib"
 export CPPFLAGS="-I/usr/local/include"
@@ -105,18 +105,20 @@ make -j"$JOBS"
 sudo make install
 cd .. && rm -rf zlib
 
-# openssl from source
-wget -O openssl.tar.gz https://github.com/openssl/openssl/archive/refs/tags/openssl-$OPENSSL_VERSION.tar.gz
-tar -xzvf openssl.tar.gz
-rm openssl.tar.gz
-mv openssl-openssl-$OPENSSL_VERSION openssl
-cd openssl
+# aws-lc from source
+wget -O aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
+tar -xzvf aws-lc.tar.gz
+rm aws-lc.tar.gz
+mv aws-lc-$AWSLC_VERSION aws-lc
+cd aws-lc
 
 # Explicitly set prefix to /usr/local and libdir to lib
-./Configure --prefix=/usr/local --libdir=lib
+mkdir build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF \
+      -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_INSTALL_LIBDIR=lib ..
 make -j"$JOBS"
-sudo make install_sw
-cd .. && rm -rf openssl
+sudo make install
+cd ../.. && rm -rf aws-lc
 
 # ngtcp2 from source
 wget -O ngtcp2.tar.gz https://github.com/ngtcp2/ngtcp2/releases/download/v$NGTCP2_VERSION/ngtcp2-$NGTCP2_VERSION.tar.gz
@@ -126,7 +128,10 @@ mv ngtcp2-$NGTCP2_VERSION ngtcp2
 
 cd ngtcp2
 autoreconf -fi
-./configure --prefix=/usr/local --enable-lib-only --with-openssl
+# the crypto backend of AWS-LC is BoringSSL's, which ngtcp2 takes through these variables
+./configure --prefix=/usr/local --enable-lib-only --with-boringssl \
+  BORINGSSL_CFLAGS="-I/usr/local/include" \
+  BORINGSSL_LIBS="-L/usr/local/lib -lssl -lcrypto"
 make -j"$JOBS"
 sudo make install
 cd .. && rm -rf ngtcp2
@@ -152,7 +157,7 @@ mv nghttp2-$NGHTTP2_VERSION nghttp2
 
 cd nghttp2
 autoreconf -i && automake && autoconf
-./configure --prefix=/usr/local --enable-lib-only --with-openssl
+./configure --prefix=/usr/local --enable-lib-only
 make -j"$JOBS"
 sudo make install
 cd .. && rm -rf nghttp2

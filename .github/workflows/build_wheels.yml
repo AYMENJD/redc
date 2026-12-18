@@ -17,7 +17,7 @@ jobs:
       brotli: ${{ steps.vars.outputs.brotli }}
       zstd: ${{ steps.vars.outputs.zstd }}
       zlib: ${{ steps.vars.outputs.zlib }}
-      openssl: ${{ steps.vars.outputs.openssl }}
+      awslc: ${{ steps.vars.outputs.awslc }}
       nghttp2: ${{ steps.vars.outputs.nghttp2 }}
       nghttp3: ${{ steps.vars.outputs.nghttp3 }}
       ngtcp2: ${{ steps.vars.outputs.ngtcp2 }}
@@ -45,23 +45,15 @@ jobs:
           nghttp2=$(gh_api nghttp2/nghttp2 | jq -r .tag_name | sed 's/^v//')
           nghttp3=$(gh_api ngtcp2/nghttp3 | jq -r .tag_name | sed 's/^v//')
           ngtcp2=$(gh_api ngtcp2/ngtcp2 | jq -r .tag_name | sed 's/^v//')
+          awslc=$(gh_api awslabs/aws-lc | jq -r .tag_name | sed 's/^v//')
           cares=$(gh_api c-ares/c-ares | jq -r .tag_name | sed 's/^v//')
           curlver=$(sed -n 's/^CURL_VERSION *= *"\([^"]*\)".*/\1/p' redc/_version.py)
-
-          # OpenSSL 3.5.x LTS
-          openssl=$(
-            curl -s \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/openssl/openssl/git/matching-refs/tags/openssl-3.5." |
-              jq -r '.[].ref' | sed 's|^refs/tags/openssl-||' | grep -E '^3\.5\.[0-9]+$' | sort -V | tail -1
-          )
 
           echo "psl=$psl" >> $GITHUB_OUTPUT
           echo "brotli=$brotli" >> $GITHUB_OUTPUT
           echo "zstd=$zstd" >> $GITHUB_OUTPUT
           echo "zlib=$zlib" >> $GITHUB_OUTPUT
-          echo "openssl=$openssl" >> $GITHUB_OUTPUT
+          echo "awslc=$awslc" >> $GITHUB_OUTPUT
           echo "nghttp2=$nghttp2" >> $GITHUB_OUTPUT
           echo "nghttp3=$nghttp3" >> $GITHUB_OUTPUT
           echo "ngtcp2=$ngtcp2" >> $GITHUB_OUTPUT
@@ -75,7 +67,7 @@ jobs:
           echo "Brotli version: ${{ steps.vars.outputs.brotli }}"
           echo "Zstd version: ${{ steps.vars.outputs.zstd }}"
           echo "Zlib version: ${{ steps.vars.outputs.zlib }}"
-          echo "OpenSSL version: ${{ steps.vars.outputs.openssl }}"
+          echo "AWS-LC version: ${{ steps.vars.outputs.awslc }}"
           echo "nghttp2 version: ${{ steps.vars.outputs.nghttp2 }}"
           echo "nghttp3 version: ${{ steps.vars.outputs.nghttp3 }}"
           echo "ngtcp2 version: ${{ steps.vars.outputs.ngtcp2 }}"
@@ -100,7 +92,7 @@ jobs:
         BROTLI_VERSION=${{ needs.prepare.outputs.brotli }}
         ZSTD_VERSION=${{ needs.prepare.outputs.zstd }}
         ZLIB_VERSION=${{ needs.prepare.outputs.zlib }}
-        OPENSSL_VERSION=${{ needs.prepare.outputs.openssl }}
+        AWSLC_VERSION=${{ needs.prepare.outputs.awslc }}
         NGHTTP2_VERSION=${{ needs.prepare.outputs.nghttp2 }}
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
         NGTCP2_VERSION=${{ needs.prepare.outputs.ngtcp2 }}
@@ -144,13 +136,14 @@ jobs:
 
     env:
       CMAKE_PREFIX_PATH: C:/deps
+      OPENSSL_ROOT_DIR: C:/deps
       CIBW_ENVIRONMENT: >
         CURL_VERSION=${{ needs.prepare.outputs.curl }}
         PSL_VERSION=${{ needs.prepare.outputs.psl }}
         BROTLI_VERSION=${{ needs.prepare.outputs.brotli }}
         ZSTD_VERSION=${{ needs.prepare.outputs.zstd }}
         ZLIB_VERSION=${{ needs.prepare.outputs.zlib }}
-        OPENSSL_VERSION=${{ needs.prepare.outputs.openssl }}
+        AWSLC_VERSION=${{ needs.prepare.outputs.awslc }}
         NGHTTP2_VERSION=${{ needs.prepare.outputs.nghttp2 }}
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
         NGTCP2_VERSION=${{ needs.prepare.outputs.ngtcp2 }}
@@ -206,7 +199,7 @@ jobs:
         BROTLI_VERSION=${{ needs.prepare.outputs.brotli }}
         ZSTD_VERSION=${{ needs.prepare.outputs.zstd }}
         ZLIB_VERSION=${{ needs.prepare.outputs.zlib }}
-        OPENSSL_VERSION=${{ needs.prepare.outputs.openssl }}
+        AWSLC_VERSION=${{ needs.prepare.outputs.awslc }}
         NGHTTP2_VERSION=${{ needs.prepare.outputs.nghttp2 }}
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
         NGTCP2_VERSION=${{ needs.prepare.outputs.ngtcp2 }}

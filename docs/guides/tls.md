@@ -33,7 +33,7 @@ There is no SSL 2 or SSL 3. Those protocols are retired.
 
 ## Key exchange groups
 
-Leave `tls_groups` alone unless you have a reason. RedC hands the value to OpenSSL. With no list, OpenSSL offers its default groups and sends two key shares. A server that has the post-quantum hybrid `X25519MLKEM768` uses it. A server that only knows X25519 still connects, without an extra round trip.
+Leave `tls_groups` alone unless you have a reason. RedC hands the value to its TLS library, AWS-LC. With no list, it offers its default groups and sends two key shares, one for the post-quantum hybrid `X25519MLKEM768` and one for `X25519`. A server that has the hybrid uses it. A server that only knows X25519 still connects, without an extra round trip.
 
 A list is colon-separated, most preferred first, and it replaces the default:
 
@@ -48,13 +48,11 @@ await client.get("https://example.com", tls_groups="X25519:P-256:P-384:P-521")  
 | --- | --- |
 | `None` | Send no list. The hybrid where the server has it, `X25519` or another classical curve where it does not. |
 | `X25519MLKEM768` | Post-quantum only. The request fails against a server without the hybrid. |
-| `*X25519MLKEM768:*X25519` | The hybrid and X25519, nothing else. |
+| `X25519MLKEM768:X25519` | The hybrid and X25519, nothing else. |
 | `X25519:P-256:P-384:P-521` | Classical curves only. |
 
-A list without `*` sends one key share, for its first group. A server that picks another group from the list needs one extra round trip. Put `*` before a name to send a key share for it as well.
+A list sends one key share, for its first group. A server that picks another group from the list needs one extra round trip. When the list has a post-quantum group and a classical one, it sends a key share for the first of each kind as well, so `X25519MLKEM768:X25519` connects without the extra round trip both where the server has the hybrid and where it only knows X25519.
 
 The list applies to HTTP/3 connections as well as to HTTP/1.1 and HTTP/2.
 
-A name OpenSSL does not know fails the request with libcurl error 59. `X25519MLKEM768` needs OpenSSL 3.5 or later.
-
-`?` before a name skips it when it is unknown. `DEFAULT` stands for OpenSSL's own list. `-NAME` removes a group from that list. Names are not case-sensitive. The full syntax is in the [OpenSSL documentation](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/), and `openssl list -tls-groups` shows what a build accepts.
+The names are `X25519`, `P-256`, `P-384`, `P-521` and `X25519MLKEM768`. They are case-sensitive, and AWS-LC also takes `prime256v1`, `secp384r1`, `secp521r1` and `x25519` for the first four. A name it does not know fails the request with libcurl error 59.

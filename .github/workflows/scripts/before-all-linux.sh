@@ -107,23 +107,32 @@ make install
 ldconfig
 cd .. && rm -rf zlib
 
-# openssl from source
-wget -O openssl.tar.gz https://github.com/openssl/openssl/archive/refs/tags/openssl-$OPENSSL_VERSION.tar.gz
-tar -xzvf openssl.tar.gz
-rm openssl.tar.gz
-mv openssl-openssl-$OPENSSL_VERSION openssl
-cd openssl
+# Go from source, aws-lc needs it to build
+GOARCH=$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')
+wget -O go.tar.gz "https://go.dev/dl/go1.24.0.linux-$GOARCH.tar.gz"
+tar -xzvf go.tar.gz -C /usr/local
+rm go.tar.gz
+export PATH="/usr/local/go/bin:$PATH"
 
-./Configure
+# aws-lc from source, as shared libraries with versioned names (libssl-awslc.so.1)
+wget -O aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
+tar -xzvf aws-lc.tar.gz
+rm aws-lc.tar.gz
+mv aws-lc-$AWSLC_VERSION aws-lc
+cd aws-lc
+
+mkdir build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DENABLE_PRE_SONAME_BUILD=OFF \
+      -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF -DCMAKE_INSTALL_LIBDIR=lib64 ..
 make -j"$JOBS"
-make install_sw
+make install
 ldconfig
-cd .. && rm -rf openssl
+cd ../.. && rm -rf aws-lc
 
-export OPENSSL_PREFIX=/usr/local
-export PKG_CONFIG_PATH="$OPENSSL_PREFIX/lib64/pkgconfig:$OPENSSL_PREFIX/lib/pkgconfig"
-export CPPFLAGS="-I$OPENSSL_PREFIX/include"
-export LDFLAGS="-Wl,-rpath,$OPENSSL_PREFIX/lib64 -L$OPENSSL_PREFIX/lib64"
+export AWSLC_PREFIX=/usr/local
+export PKG_CONFIG_PATH="$AWSLC_PREFIX/lib64/pkgconfig:$AWSLC_PREFIX/lib/pkgconfig"
+export CPPFLAGS="-I$AWSLC_PREFIX/include"
+export LDFLAGS="-Wl,-rpath,$AWSLC_PREFIX/lib64 -L$AWSLC_PREFIX/lib64"
 
 # ngtcp2 from source
 wget -O ngtcp2.tar.gz https://github.com/ngtcp2/ngtcp2/releases/download/v$NGTCP2_VERSION/ngtcp2-$NGTCP2_VERSION.tar.gz
@@ -133,7 +142,10 @@ mv ngtcp2-$NGTCP2_VERSION ngtcp2
 
 cd ngtcp2
 autoreconf -fi
-./configure --enable-lib-only --with-openssl
+# the crypto backend of AWS-LC is BoringSSL's, which ngtcp2 takes through these variables
+./configure --enable-lib-only --with-boringssl \
+  BORINGSSL_CFLAGS="-I$AWSLC_PREFIX/include" \
+  BORINGSSL_LIBS="-L$AWSLC_PREFIX/lib64 -lssl -lcrypto"
 make -j"$JOBS"
 make install
 ldconfig
@@ -161,7 +173,7 @@ mv nghttp2-$NGHTTP2_VERSION nghttp2
 
 cd nghttp2
 autoreconf -i && automake && autoconf
-./configure --enable-lib-only --with-openssl
+./configure --enable-lib-only
 make -j"$JOBS"
 make install
 ldconfig

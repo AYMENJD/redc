@@ -53,6 +53,18 @@ cmake -A x64 -DCMAKE_BUILD_TYPE=Release ..
 cmake --build . --config Release --target install -j
 cd ../.. && rm -rf zlib
 
+echo "Building aws-lc..."
+curl -L -o aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
+/c/Windows/System32/tar.exe -xf aws-lc.tar.gz
+rm aws-lc.tar.gz
+mv aws-lc-$AWSLC_VERSION aws-lc
+
+cd aws-lc
+mkdir build && cd build
+cmake -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF ..
+cmake --build . --config Release --target install -j
+cd ../.. && rm -rf aws-lc
+
 echo "Building ngtcp2..."
 curl -L -o ngtcp2.tar.gz https://github.com/ngtcp2/ngtcp2/releases/download/v$NGTCP2_VERSION/ngtcp2-$NGTCP2_VERSION.tar.gz
 /c/Windows/System32/tar.exe -xf ngtcp2.tar.gz
@@ -61,7 +73,9 @@ mv ngtcp2-$NGTCP2_VERSION ngtcp2
 
 cd ngtcp2
 mkdir build && cd build
-cmake -A x64 -DENABLE_LIB_ONLY=ON -DENABLE_OPENSSL=ON -DCMAKE_BUILD_TYPE=Release ..
+# the crypto backend of AWS-LC is BoringSSL's
+cmake -A x64 -DENABLE_LIB_ONLY=ON -DENABLE_BORINGSSL=ON -DBORINGSSL_INCLUDE_DIR=C:/deps \
+    "-DBORINGSSL_LIBRARIES=C:/deps/lib/ssl.lib;C:/deps/lib/crypto.lib" -DCMAKE_BUILD_TYPE=Release ..
 cmake --build . --config Release --target install -j
 cd ../.. && rm -rf ngtcp2
 
@@ -103,6 +117,7 @@ cmake .. \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=ON \
     -DCURL_USE_OPENSSL=ON \
+    -DOPENSSL_ROOT_DIR=C:/deps \
     -DUSE_LIBIDN2=OFF \
     -DUSE_WIN32_IDN=ON \
     -DUSE_NGHTTP2=ON \
