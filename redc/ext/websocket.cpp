@@ -16,7 +16,8 @@ class WebSocketHandle {
   }
 
   void configure(const char *url, const py_object &headers, const char *ca, bool verify, const char *proxy,
-                 const py_object &no_proxy, long timeout_ms, long connect_timeout_ms, const py_object &ca_bundle) {
+                 const py_object &no_proxy, long timeout_ms, long connect_timeout_ms, const py_object &ca_bundle,
+                 const char *pinned_key) {
     set(CURLOPT_URL, url);
     set(CURLOPT_PROTOCOLS_STR, "ws,wss");
     set(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
@@ -35,6 +36,10 @@ class WebSocketHandle {
       const auto pem = nb::cast<py_bytes>(ca_bundle);
       curl_blob blob{const_cast<char *>(pem.c_str()), pem.size(), CURL_BLOB_COPY};
       set(CURLOPT_CAINFO_BLOB, &blob);
+    }
+
+    if (*pinned_key) {
+      set(CURLOPT_PINNEDPUBLICKEY, pinned_key);
     }
 
     if (*proxy) {
@@ -158,7 +163,8 @@ void bind_websocket(nb::module_ &m) {
   nb::class_<WebSocketHandle>(m, "_WebSocketHandle")
       .def(nb::init<>())
       .def("configure", &WebSocketHandle::configure, arg("url"), arg("headers"), arg("ca"), arg("verify"), arg("proxy"),
-           arg("no_proxy").none(), arg("timeout_ms"), arg("connect_timeout_ms"), arg("ca_bundle").none())
+           arg("no_proxy").none(), arg("timeout_ms"), arg("connect_timeout_ms"), arg("ca_bundle").none(),
+           arg("pinned_key"))
       .def("connect", &WebSocketHandle::connect, nb::call_guard<nb::gil_scoped_release>())
       .def("interrupt", &WebSocketHandle::interrupt)
       .def("socket", &WebSocketHandle::socket)

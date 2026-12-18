@@ -21,6 +21,7 @@ class WebSocket:
         timeout: tuple[float, float],
         max_message_bytes: int,
         ca_bundle: bytes | None = None,
+        pinned_public_key: str | None = None,
     ):
         native = getattr(redc_ext, "_WebSocketHandle", None)
 
@@ -48,6 +49,7 @@ class WebSocket:
             max(1, int(total * 1000)),
             int(connect * 1000),
             ca_bundle,
+            pinned_public_key or "",
         )
         self._loop = asyncio.get_running_loop()
         self._limit = max_message_bytes

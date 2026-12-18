@@ -226,6 +226,10 @@ void RedC::set_ca_bundle(const py_bytes &pem) {
   ca_bundle_pem_.assign(pem.c_str(), pem.size());
 }
 
+void RedC::set_pinned_public_key(const string &key) {
+  pinned_public_key_ = key;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1166,6 +1170,14 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
     }
 
+    if (!pinned_public_key_.empty()) {
+      CURLcode error = curl_easy_setopt(easy, CURLOPT_PINNEDPUBLICKEY, pinned_public_key_.c_str());
+
+      if (error) {
+        throw std::invalid_argument(curl_easy_strerror(error));
+      }
+    }
+
     RequestBuilder::set_cookies(easy, cookies);
     RequestBuilder::set_auth(easy, auth);
     RequestBuilder::set_params(easy, url, params);
@@ -1776,8 +1788,8 @@ size_t RedC::stream_header_callback(char *buffer, size_t size, size_t nitems, Re
   try {
     char *url = nullptr;
     curl_easy_getinfo(request->easy_handle, CURLINFO_EFFECTIVE_URL, &url);
-    request->stream_callback.attr("set_headers")(
-        status, py_bytes(request->headers.data(), request->headers.size()), url ? url : "");
+    request->stream_callback.attr("set_headers")(status, py_bytes(request->headers.data(), request->headers.size()),
+                                                 url ? url : "");
 
     return written;
   } catch (nb::python_error &e) {
@@ -1998,6 +2010,8 @@ NB_MODULE(redc_ext, m) {
            arg("max_idle_connections"), arg("max_concurrent_streams"), arg("pool_min_size"), arg("pool_max_size"),
            arg("threaded"))
       .def("set_ca_bundle", &RedC::set_ca_bundle)
+
+      .def("set_pinned_public_key", &RedC::set_pinned_public_key)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

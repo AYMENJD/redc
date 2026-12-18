@@ -44,3 +44,19 @@ async def test_ca_bundle_pem(tls_server, tls_cert, backend):
         raise_for_status=True,
     ) as client:
         assert (await client.get(tls_server)).status_code == 200
+
+
+async def test_pinned_public_key(tls_server, tls_cert, backend):
+    backend = "asyncio" if backend == "async" else backend
+
+    for key, expected in (
+        ("sha256//bvF6hPaxhJ/jybvWJu1rLOLVXaSTfQDegU/Ey0jzQuU=", 0),
+        ("sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", 90),
+    ):
+        async with Client(
+            backend=backend,
+            pinned_public_key=key,
+            cert=tls_cert,
+            http_version="1.1",
+        ) as client:
+            assert (await client.get(tls_server)).curl_code == expected

@@ -77,6 +77,7 @@ class Client:
         keep_alive: bool = True,
         *,
         ca_bundle: str | PathLike[str] | bytes | None = None,
+        pinned_public_key: str | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -296,6 +297,7 @@ class Client:
         self.__loop = asyncio.get_event_loop()
         self.__websockets: set[WebSocket] | None = None
         self.__websocket_closing = False
+        self.__websocket_pinned_key = pinned_public_key
         self.__threaded = backend == "threaded"
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
@@ -311,6 +313,18 @@ class Client:
 
         if isinstance(ca_bundle, bytes):
             self.__redc_ext.set_ca_bundle(ca_bundle)
+
+        if pinned_public_key is not None:
+            if (
+                not isinstance(pinned_public_key, str)
+                or not pinned_public_key
+                or "\0" in pinned_public_key
+            ):
+                raise ValueError(
+                    "pinned_public_key must be a nonempty SPKI hash or file path"
+                )
+
+            self.__redc_ext.set_pinned_public_key(pinned_public_key)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
@@ -2118,6 +2132,7 @@ class Client:
             self.__timeout if timeout is None else timeout,
             max_message_bytes,
             ca_bundle=None if cert else self.__ca_bundle_pem,
+            pinned_public_key=self.__websocket_pinned_key,
         )
 
         if self.__websockets is None:

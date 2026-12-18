@@ -28,8 +28,18 @@ async def receive_frame(reader):
     return first & 15, payload
 
 
-@pytest.mark.parametrize("secure, pem", [(False, False), (True, False), (True, True)])
-async def test_websocket_fragments_messages_and_close(backend, secure, pem, tls_cert):
+@pytest.mark.parametrize(
+    "secure, pem, pin",
+    [
+        (False, False, False),
+        (True, False, False),
+        (True, True, False),
+        (True, True, True),
+    ],
+)
+async def test_websocket_fragments_messages_and_close(
+    backend, secure, pem, pin, tls_cert
+):
     result = asyncio.get_running_loop().create_future()
     binary = bytes(range(256)) * 512
 
@@ -76,6 +86,9 @@ async def test_websocket_fragments_messages_and_close(backend, secure, pem, tls_
             backend="asyncio" if backend == "async" else backend,
             cert=tls_cert if secure and not pem else None,
             ca_bundle=Path(tls_cert).read_bytes() if pem else None,
+            pinned_public_key="sha256//bvF6hPaxhJ/jybvWJu1rLOLVXaSTfQDegU/Ey0jzQuU="
+            if pin
+            else None,
         ) as client:
             async with client.websocket(f"{scheme}://127.0.0.1:{port}/") as socket:
                 assert await asyncio.wait_for(socket.recv(), 3) == "hello"
@@ -88,3 +101,14 @@ async def test_websocket_fragments_messages_and_close(backend, secure, pem, tls_
             (2, binary),
             (8, b"\x03\xe8"),
         ]
+
+
+async def test_websocket_rejects_wrong_public_key_pin(tls_server, tls_cert, backend):
+    async with Client(
+        backend="asyncio" if backend == "async" else backend,
+        ca_bundle=Path(tls_cert).read_bytes(),
+        pinned_public_key="sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    ) as client:
+        with pytest.raises(RuntimeError, match="(?i)(pinned|public key)"):
+            async with client.websocket(tls_server.replace("https://", "wss://", 1)):
+                pytest.fail("The WebSocket must reject a mismatched pin")

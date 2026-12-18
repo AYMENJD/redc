@@ -231,6 +231,8 @@ class RedC {
   string redc_curl_version();
   void set_ca_bundle(const py_bytes &pem);
 
+  void set_pinned_public_key(const string &key);
+
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
@@ -290,6 +292,8 @@ class RedC {
   int still_running_{0};
   long buffer_size_;
   string ca_bundle_pem_;
+
+  string pinned_public_key_;
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;
