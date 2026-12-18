@@ -52,6 +52,29 @@ async def test_user_agent_override(client):
     assert r.json()["user-agent"] == "test-redc/0.0.0"
 
 
+async def test_default_header_mutations_reach_subsequent_requests(client):
+    defaults = client.default_headers
+    try:
+        defaults["X-Redc-Default"] = "first"
+        response = await client.get("/headers")
+        assert response.json()["headers"]["X-Redc-Default"] == "first"
+
+        assert defaults.pop("X-Redc-Default") == "first"
+        defaults.update({"X-Redc-Default": "second"})
+        response = await client.get("/headers", headers={"X-Per-Request": "extra"})
+        assert response.json()["headers"]["X-Redc-Default"] == "second"
+        assert response.json()["headers"]["X-Per-Request"] == "extra"
+
+        response = await client.get("/headers", headers={"X-Redc-Default": "override"})
+        assert response.json()["headers"]["X-Redc-Default"] == "override"
+        assert defaults["X-Redc-Default"] == "second"
+    finally:
+        defaults.pop("X-Redc-Default", None)
+
+    response = await client.get("/headers")
+    assert "X-Redc-Default" not in response.json()["headers"]
+
+
 async def test_links_parsing_edge_cases(client):
     complex_link_header = (
         '<https://example.com/style1.css>; rel="stylesheet", '

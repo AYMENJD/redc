@@ -264,12 +264,11 @@ class Client:
         self.__default_ip_version = ip_version
         self.__default_no_proxy = no_proxy
         self.__allowed_http_versions_set = set(self.allowed_http_versions)
-        self.__empty_set = {"", None}
         self.__timeout = timeout
         self.__cert = cert if isinstance(cert, str) else trustifi.where()
         self.json_encoder = json_encoder
-        self.__threaded = backend == "threaded"
         self.__loop = asyncio.get_event_loop()
+        self.__threaded = backend == "threaded"
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
             persist_cookies=persist_cookies,
@@ -282,7 +281,10 @@ class Client:
             threaded=self.__threaded,
         )
 
-        self.__set_default_headers()
+        if "user-agent" not in self.__default_headers:
+            self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
+        self.__default_headers_list: list[str] | None = None
+        self.__default_headers_list = self.__build_headers(None)
 
     async def __aenter__(self) -> Client:
         return self
@@ -307,8 +309,10 @@ class Client:
 
     @property
     def default_headers(self) -> Headers:
-        """Returns default headers that are set on all requests"""
+        """Returns the mutable default headers for subsequent requests."""
 
+        # Once exposed, the mapping can change through any retained reference.
+        self.__default_headers_list = None
         return self.__default_headers
 
     @property
@@ -647,10 +651,6 @@ class Client:
             keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
             tls_groups=tls_groups or "",
         )
-
-    async def get(
-        self,
-        url: str,
         try:
             result = await future
         except asyncio.CancelledError:
@@ -658,6 +658,10 @@ class Client:
             raise
 
         return Response.from_result(result=result, raise_for_status=self.raise_for_status)
+
+    async def get(
+        self,
+        url: str,
         params: (
             dict[str, str | list[str] | None]
             | list[tuple[str, str]]
@@ -1916,12 +1920,12 @@ class Client:
     def __build_headers(
         self, headers: dict[str | bytes, str | bytes | None] | None
     ) -> list[str]:
-        if headers is None:
+        if headers is None and self.__default_headers_list is not None:
             return self.__default_headers_list
 
-        h = dict(self.__default_headers_lc)
-        empty = self.__empty_set
-
+        h = {k.lower(): v for k, v in self.__default_headers.items()}
+        if headers is None:
+            headers = {}
         if not isinstance(headers, dict):
             raise TypeError("headers must be a dict")
 
@@ -1952,17 +1956,11 @@ class Client:
 
             h[k] = v
 
-        return [f"{k};" if v in empty else f"{k}: {v}" for k, v in h.items()]
-
-    def __set_default_headers(self) -> None:
-        if "user-agent" not in self.__default_headers:
-            self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
-
-        self.__default_headers_lc = {
-            k.lower(): v for k, v in self.__default_headers.items()
-        }
-        empty = self.__empty_set
-        self.__default_headers_list = [
-            f"{k};" if v in empty else f"{k}: {v}"
-            for k, v in self.__default_headers_lc.items()
-        ]
+        lines = []
+        for name, value in h.items():
+            values = value if isinstance(value, list) else (value,)
+            for item in values:
+                lines.append(
+                    f"{name};" if item is None or item == "" else f"{name}: {item}"
+                )
+        return lines
