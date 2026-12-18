@@ -242,6 +242,10 @@ void RedC::set_dns_servers(const string &servers) {
   dns_servers_ = servers;
 }
 
+void RedC::set_happy_eyeballs_delay(long milliseconds) {
+  happy_eyeballs_delay_ = milliseconds;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1093,6 +1097,15 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_TCP_KEEPALIVE, 0L);
     }
     curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+
+    if (happy_eyeballs_delay_ >= 0) {
+      CURLcode error = curl_easy_setopt(easy, CURLOPT_HAPPY_EYEBALLS_TIMEOUT_MS, happy_eyeballs_delay_);
+
+      if (error) {
+        throw std::invalid_argument(curl_easy_strerror(error));
+      }
+    }
+
     curl_easy_setopt(easy, CURLOPT_PIPEWAIT, 1L);
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, buffer_size_);
@@ -2059,6 +2072,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_doh_url", &RedC::set_doh_url)
 
       .def("set_dns_servers", &RedC::set_dns_servers)
+
+      .def("set_happy_eyeballs_delay", &RedC::set_happy_eyeballs_delay)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

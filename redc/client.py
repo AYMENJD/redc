@@ -81,6 +81,7 @@ class Client:
         require_ocsp_staple: bool = False,
         doh_url: str | None = None,
         dns_servers: str | None = None,
+        happy_eyeballs_delay_ms: int | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -360,6 +361,14 @@ class Client:
                 )
 
             self.__redc_ext.set_dns_servers(dns_servers)
+
+        if happy_eyeballs_delay_ms is not None:
+            if type(happy_eyeballs_delay_ms) is not int or happy_eyeballs_delay_ms < 0:
+                raise ValueError(
+                    "happy_eyeballs_delay_ms must be a nonnegative integer"
+                )
+
+            self.__redc_ext.set_happy_eyeballs_delay(happy_eyeballs_delay_ms)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"

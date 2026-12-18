@@ -75,3 +75,5 @@ client = Client(dns_servers="2001:db8::53,[2001:db8::54]:5353")
 ```
 
 A proxy performing remote resolution uses its own DNS settings.
+
+`Client(happy_eyeballs_delay_ms=100)` controls the delay between libcurl's connection attempts to different addresses. Omit the option to use libcurl's default.

@@ -239,6 +239,8 @@ class RedC {
 
   void set_dns_servers(const string &servers);
 
+  void set_happy_eyeballs_delay(long milliseconds);
+
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
@@ -306,6 +308,8 @@ class RedC {
   string doh_url_;
 
   string dns_servers_;
+
+  long happy_eyeballs_delay_{-1};
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;
