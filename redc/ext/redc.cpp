@@ -250,6 +250,10 @@ void RedC::set_netrc(const string &path) {
   netrc_file_ = path;
 }
 
+void RedC::enable_connection_info() {
+  collect_connection_info_ = true;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -702,17 +706,38 @@ Result RedC::create_result(CURL *easy, CURLcode curl_code, std::unique_ptr<Reque
     curl_easy_getinfo(easy, CURLINFO_TOTAL_TIME_T, &elapsed);
   }
 
+  std::unique_ptr<ConnectionInfo> info;
+
+  if (collect_connection_info_ && curl_code == CURLE_OK) {
+    info = std::make_unique<ConnectionInfo>();
+    curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &info->new_connections);
+    curl_easy_getinfo(easy, CURLINFO_CONN_ID, &info->connection_id);
+    curl_easy_getinfo(easy, CURLINFO_QUEUE_TIME_T, &info->queue_time);
+  }
+
   return Result{
-      std::move(req), curl_code,
-      response_code,  string(url ? url : ""),
-      http_version,   string(primary_ip ? primary_ip : ""),
-      primary_port,   string(local_ip ? local_ip : ""),
-      local_port,     redirect_count,
-      dns_time,       connect_time,
-      tls_time,       starttransfer_time,
-      redirect_time,  download_size,
-      download_speed, upload_size,
-      upload_speed,   elapsed,
+      std::move(req),
+      curl_code,
+      response_code,
+      string(url ? url : ""),
+      http_version,
+      string(primary_ip ? primary_ip : ""),
+      primary_port,
+      string(local_ip ? local_ip : ""),
+      local_port,
+      redirect_count,
+      dns_time,
+      connect_time,
+      tls_time,
+      starttransfer_time,
+      redirect_time,
+      download_size,
+      download_speed,
+      upload_size,
+      upload_speed,
+      elapsed,
+      {},
+      std::move(info),
   };
 }
 
@@ -984,12 +1009,21 @@ static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
                            status_code_from_headers);
   }
 
-  return nb::make_tuple(status_code, headers, body, r.url, get_http_version_from_bit(r.http_version), r.primary_ip,
-                        r.primary_port, r.local_ip, r.local_port, r.redirect_count, r.dns_time, r.connect_time,
-                        r.tls_time, r.starttransfer_time, r.redirect_time, r.download_size, r.download_speed,
-                        r.upload_size, r.upload_speed, r.elapsed, static_cast<int>(r.curl_code), curl_error,
-                        verbose_out, parsed, status_http_version, status_code_from_headers,
-                        py_bytes(r.request->trailers.data(), r.request->trailers.size()));
+  auto tuple = nb::make_tuple(status_code, headers, body, r.url, get_http_version_from_bit(r.http_version),
+                              r.primary_ip, r.primary_port, r.local_ip, r.local_port, r.redirect_count, r.dns_time,
+                              r.connect_time, r.tls_time, r.starttransfer_time, r.redirect_time, r.download_size,
+                              r.download_speed, r.upload_size, r.upload_speed, r.elapsed, static_cast<int>(r.curl_code),
+                              curl_error, verbose_out, parsed, status_http_version, status_code_from_headers,
+                              py_bytes(r.request->trailers.data(), r.request->trailers.size()));
+
+  if (r.connection_info) {
+    const auto &info = *r.connection_info;
+    auto extra = nb::make_tuple(nb::make_tuple(info.new_connections, info.connection_id, info.queue_time));
+
+    return nb::steal<py_tuple>(PySequence_Concat(tuple.ptr(), extra.ptr()));
+  }
+
+  return tuple;
 }
 
 static void set_future_exception(Request &request, nb::handle exc) {
@@ -2108,6 +2142,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_happy_eyeballs_delay", &RedC::set_happy_eyeballs_delay)
 
       .def("set_netrc", &RedC::set_netrc)
+
+      .def("enable_connection_info", &RedC::enable_connection_info)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

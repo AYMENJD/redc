@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
 from .codes import HTTPStatus
 from .exceptions import HTTPError, exception_from_code
 from .utils import Headers, History, json_loads, parse_link_header
+
+
+@dataclass(frozen=True)
+class ConnectionInfo:
+    """Libcurl connection diagnostics for a completed transfer."""
+
+    new_connections: int
+    connection_id: int | None
+    queue_time_us: int | None
 
 
 class Response:
@@ -31,6 +41,8 @@ class Response:
     elapsed_us: int
     curl_code: int
     curl_error_message: str
+
+    connection_info: ConnectionInfo | None = None
 
     def __init__(
         self,
@@ -374,3 +386,20 @@ class Response:
         cls, result: tuple[Any, ...], *, raise_for_status: bool = False
     ) -> Response:
         return cls(*result, raise_for_status=raise_for_status)
+
+    @classmethod
+    def _from_result_with_connection_info(
+        cls, result: tuple[Any, ...], *, raise_for_status: bool
+    ) -> Response:
+        if len(result) != 28:
+            return cls.from_result(result, raise_for_status=raise_for_status)
+
+        new_connections, connection_id, queue_time = result[-1]
+        response = cls.from_result(result[:-1], raise_for_status=raise_for_status)
+        response.connection_info = ConnectionInfo(
+            new_connections,
+            None if connection_id < 0 else connection_id,
+            None if queue_time < 0 else queue_time,
+        )
+
+        return response

@@ -49,3 +49,21 @@ async def test_cancel_upload_closes_producer(client):
 
     assert closed.is_set()
     assert (await client.get("/get")).status_code == 200
+
+
+async def test_async_upload_preserves_connection_diagnostics(server_url, backend):
+    async def chunks():
+        yield b"first "
+        await asyncio.sleep(0)
+        yield b"second"
+
+    async with Client(
+        base_url=server_url,
+        backend="asyncio" if backend == "async" else backend,
+        http_version="1.1",
+        collect_connection_info=True,
+    ) as client:
+        response = await client.put("/put", data=AsyncBody(chunks(), length=12))
+
+    assert response.json()["data"] == "first second"
+    assert response.connection_info is not None

@@ -60,3 +60,20 @@ async def test_keep_alive_multiple_requests_reuse(server_url):
         assert r2.status_code == 200
         assert "left intact" in r1.verbose
         assert "left intact" in r2.verbose
+
+
+async def test_connection_info_reports_reuse(server_url, backend):
+    async with Client(
+        base_url=server_url,
+        backend="asyncio" if backend == "async" else backend,
+        http_version="1.1",
+        collect_connection_info=True,
+    ) as client:
+        first = (await client.get("/get")).connection_info
+        second = (await client.get("/get")).connection_info
+
+    assert first is not None
+    assert second is not None
+    assert first.new_connections == 1
+    assert second.new_connections == 0
+    assert first.connection_id == second.connection_id
