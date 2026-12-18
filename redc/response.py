@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cached_property
+from email.message import Message
+from functools import cached_property, lru_cache
 from typing import Any
 
 from .codes import HTTPStatus
 from .exceptions import HTTPError, exception_from_code
+from .redc_ext import _charset_fast
 from .utils import Headers, History, json_loads, parse_link_header
 
 
@@ -16,6 +18,19 @@ class ConnectionInfo:
     new_connections: int
     connection_id: int | None
     queue_time_us: int | None
+
+
+@lru_cache(maxsize=128)
+def _declared_charset(content_type: str) -> str | None:
+    charset = _charset_fast(content_type)
+
+    if charset is not NotImplemented:
+        return charset
+
+    message = Message()
+    message["Content-Type"] = content_type
+
+    return message.get_content_charset()
 
 
 class Response:
@@ -339,15 +354,26 @@ class Response:
         return self.status_code in (301, 308)
 
     @property
+    def charset(self) -> str | None:
+        """Return the response's declared character encoding, if any."""
+
+        content_type = self.headers.get("content-type") if self.headers else None
+
+        if not content_type or ";" not in content_type:
+            return None
+
+        return _declared_charset(content_type)
+
+    @property
     def text(self) -> str | None:
-        """Decodes the response content as a string using UTF-8
+        """Decodes content using its declared charset, or UTF-8 by default
 
         Returns:
             ``str``
         """
 
         if self.status_code != -1:
-            return self.__response.decode(encoding="utf-8")
+            return self.__response.decode(encoding=self.charset or "utf-8")
 
     def decode(self, encoding: str) -> str | None:
         """Decodes the response content as a string using the specified encoding

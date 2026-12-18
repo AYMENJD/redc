@@ -43,3 +43,7 @@ Each has a `_us` form in microseconds (`first_byte_time_us`, `elapsed_us`). The 
 A body kept in memory is capped at 16 MiB. Past that, use a [stream callback](streaming.md). The callback receives the bytes. `content` is then empty. An oversized body aborts the transfer. `raise_for_status()` then raises `FilesizeExceededError`.
 
 Set `Client(collect_connection_info=True)` to inspect additional libcurl data on a successful request. `response.connection_info` reports the number of new connections made during the transfer, the final connection ID, and libcurl queue time in microseconds. Connection IDs and queue time require libcurl 8.2.0 and 8.6.0 respectively.
+
+`response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Python decoding errors are surfaced to the caller.
+
+Charset parsing runs only when requested. Simple charset parameters use the native parser; complex or malformed values use Python's email parser. A shared cache retains up to 128 Content-Type values. Unknown encodings and invalid encoded content raise decoding errors; charset detection does not validate or sanitize the response body.

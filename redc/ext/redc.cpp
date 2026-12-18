@@ -1,5 +1,6 @@
 #include "redc.h"
 #include "request_builder.h"
+#include "utils/charset.h"
 #include "utils/curl_utils.h"
 #include "utils/memoryview.h"
 #include "utils/py_utils.h"
@@ -2119,10 +2120,41 @@ PyType_Slot slots[] = {{Py_tp_traverse, (void *)redc_tp_traverse}, {Py_tp_clear,
 
 void bind_websocket(nb::module_ &m);
 
+// The input stays owned by Python throughout the scan; the result owns its bytes.
+static py_object charset_fast(const nb::str &value) {
+  if (!PyUnicode_IS_ASCII(value.ptr())) {
+    return nb::borrow(Py_NotImplemented);
+  }
+
+  const auto *data = reinterpret_cast<const char *>(PyUnicode_1BYTE_DATA(value.ptr()));
+  const auto length = static_cast<size_t>(PyUnicode_GET_LENGTH(value.ptr()));
+  std::string_view charset;
+
+  if (!redc_charset::parse(std::string_view(data, length), charset)) {
+    return nb::borrow(Py_NotImplemented);
+  }
+
+  PyObject *result = PyUnicode_New(static_cast<Py_ssize_t>(charset.size()), 127);
+
+  if (!result) {
+    nb::detail::raise_python_error();
+  }
+
+  auto *output = PyUnicode_1BYTE_DATA(result);
+
+  for (size_t i = 0; i < charset.size(); ++i) {
+    const unsigned char c = charset[i];
+    output[i] = c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c;
+  }
+
+  return nb::steal<py_object>(result);
+}
+
 NB_MODULE(redc_ext, m) {
   m.attr("_READFUNC_PAUSE") = CURL_READFUNC_PAUSE;
-
   bind_websocket(m);
+  m.def("_charset_fast", &charset_fast, arg("content_type"));
+
   nb::class_<RedC>(m, "RedC", nb::type_slots(slots))
       .def(nb::init<const long &, const bool &, const long &, const long &, const long &, const long &, const long &,
                     const long &, const bool &>(),

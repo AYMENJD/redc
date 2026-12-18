@@ -247,3 +247,17 @@ async def test_body_over_limit_is_rejected_before_download(raw_client):
     assert r.status_code == -1
     assert r.curl_code == 63
     assert r.content == b""
+
+
+async def test_text_honors_content_type_charset(raw_client):
+    payload = (
+        b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n"
+        b'Content-Type: text/plain; charset="ISO-8859-1"\r\n\r\ncaf\xe9'
+    )
+
+    async for url in serve(payload):
+        response = await raw_client.get(url)
+
+    assert response.charset == "iso-8859-1"
+    assert response.text == "café"
+    assert response.decode("latin-1") == "café"
