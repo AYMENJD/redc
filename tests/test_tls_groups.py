@@ -7,7 +7,12 @@ from redc.exceptions import CurlError
 
 _HANDSHAKE = re.compile(r"SSL connection using \S+ / \S+ / (\S+)")
 # The same curve under the names the TLS libraries use for it
-_ALIASES = {"prime256v1": "secp256r1", "p-256": "secp256r1", "p-384": "secp384r1", "p-521": "secp521r1"}
+_ALIASES = {
+    "prime256v1": "secp256r1",
+    "p-256": "secp256r1",
+    "p-384": "secp384r1",
+    "p-521": "secp521r1",
+}
 
 
 def _group(response):

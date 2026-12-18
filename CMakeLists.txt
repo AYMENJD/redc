@@ -82,11 +82,11 @@ if(NOT WIN32)
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/redc_ext_url.pyi
     PYTHON_PATH $<TARGET_FILE_DIR:redc_ext_url>
     DEPENDS redc_ext_url
-    MARKER_FILE ${CMAKE_CURRENT_BINARY_DIR}/py.typed
   )
   install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/redc_ext.pyi
     ${CMAKE_CURRENT_BINARY_DIR}/redc_ext_url.pyi
-    ${CMAKE_CURRENT_BINARY_DIR}/py.typed
     DESTINATION redc/)
 endif()
+
+install(FILES redc/py.typed DESTINATION redc/)
