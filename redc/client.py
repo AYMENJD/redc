@@ -79,6 +79,7 @@ class Client:
         ca_bundle: str | PathLike[str] | bytes | None = None,
         pinned_public_key: str | None = None,
         require_ocsp_staple: bool = False,
+        doh_url: str | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -330,6 +331,22 @@ class Client:
 
         if require_ocsp_staple:
             self.__redc_ext.require_ocsp_staple()
+
+        if doh_url is not None:
+            parsed = urlsplit(doh_url)
+
+            if (
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.fragment
+                or any(char <= " " for char in doh_url)
+            ):
+                raise ValueError(
+                    "doh_url must be an HTTPS URL without credentials or a fragment"
+                )
+
+            self.__redc_ext.set_doh_url(doh_url)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"

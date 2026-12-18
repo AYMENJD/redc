@@ -234,6 +234,10 @@ void RedC::require_ocsp_staple() {
   require_ocsp_staple_ = true;
 }
 
+void RedC::set_doh_url(const string &url) {
+  doh_url_ = url;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1154,6 +1158,15 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     if (!isNullOrEmpty(unix_socket)) {
       curl_easy_setopt(easy, CURLOPT_UNIX_SOCKET_PATH, unix_socket);
     }
+
+    if (!doh_url_.empty()) {
+      CURLcode error = curl_easy_setopt(easy, CURLOPT_DOH_URL, doh_url_.c_str());
+
+      if (error) {
+        throw std::invalid_argument(curl_easy_strerror(error));
+      }
+    }
+
     curl_easy_setopt(easy, CURLOPT_IPRESOLVE, ip_resolve_value(ip_version));
 
     if (!isNullOrEmpty(cert)) {
@@ -2030,6 +2043,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_pinned_public_key", &RedC::set_pinned_public_key)
 
       .def("require_ocsp_staple", &RedC::require_ocsp_staple)
+
+      .def("set_doh_url", &RedC::set_doh_url)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

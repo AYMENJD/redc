@@ -59,3 +59,7 @@ async with client.websocket("wss://example.com/events") as socket:
 ```
 
 `send()` accepts text or bytes. `recv()` returns one assembled message, or `None` after a peer close frame. `max_message_bytes` limits message size in either direction. The connection uses a dedicated libcurl HTTP/1.1 upgrade, with the client's headers, CA bundle, public-key pinning, OCSP stapling requirement and default timeout. The context manager closes the socket.
+
+## DNS over HTTPS
+
+`Client(doh_url="https://resolver.example/dns-query")` uses libcurl's DNS-over-HTTPS resolver. The resolver's own hostname can use the system resolver for bootstrap. Resolver certificate and hostname verification stay on, including when a request sets `verify=False`. A DoH endpoint can inherit the CA material used by the transfer. SOCKS proxies that perform remote resolution use their own resolver.
