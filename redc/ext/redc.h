@@ -229,6 +229,7 @@ class RedC {
   void cancel(nb::handle future);
   void resume_stream(nb::handle future);
   string redc_curl_version();
+  void set_ca_bundle(const py_bytes &pem);
 
   py_list get_cookies(bool netscape);
   void clear_cookies();
@@ -288,6 +289,7 @@ class RedC {
   std::atomic<bool> running_{false};
   int still_running_{0};
   long buffer_size_;
+  string ca_bundle_pem_;
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;

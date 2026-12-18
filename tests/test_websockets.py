@@ -28,8 +28,8 @@ async def receive_frame(reader):
     return first & 15, payload
 
 
-@pytest.mark.parametrize("secure", [False, True])
-async def test_websocket_fragments_messages_and_close(backend, secure, tls_cert):
+@pytest.mark.parametrize("secure, pem", [(False, False), (True, False), (True, True)])
+async def test_websocket_fragments_messages_and_close(backend, secure, pem, tls_cert):
     result = asyncio.get_running_loop().create_future()
     binary = bytes(range(256)) * 512
 
@@ -74,7 +74,8 @@ async def test_websocket_fragments_messages_and_close(backend, secure, tls_cert)
 
         async with Client(
             backend="asyncio" if backend == "async" else backend,
-            cert=tls_cert if secure else None,
+            cert=tls_cert if secure and not pem else None,
+            ca_bundle=Path(tls_cert).read_bytes() if pem else None,
         ) as client:
             async with client.websocket(f"{scheme}://127.0.0.1:{port}/") as socket:
                 assert await asyncio.wait_for(socket.recv(), 3) == "hello"

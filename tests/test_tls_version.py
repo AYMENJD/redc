@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from redc import Client
@@ -33,3 +35,12 @@ async def test_tls_version_client_default(server_url, backend):
     ) as c:
         response = await c.get("/get")
         assert response.status_code == 200
+
+
+async def test_ca_bundle_pem(tls_server, tls_cert, backend):
+    async with Client(
+        backend="asyncio" if backend == "async" else backend,
+        ca_bundle=Path(tls_cert).read_bytes(),
+        raise_for_status=True,
+    ) as client:
+        assert (await client.get(tls_server)).status_code == 200

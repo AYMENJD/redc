@@ -222,6 +222,10 @@ RedC::~RedC() {
   this->close();
 }
 
+void RedC::set_ca_bundle(const py_bytes &pem) {
+  ca_bundle_pem_.assign(pem.c_str(), pem.size());
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1148,6 +1152,15 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_CAINFO, cert);
     }
 
+    if (isNullOrEmpty(cert) && !ca_bundle_pem_.empty()) {
+      curl_blob blob{ca_bundle_pem_.data(), ca_bundle_pem_.size(), CURL_BLOB_COPY};
+      CURLcode error = curl_easy_setopt(easy, CURLOPT_CAINFO_BLOB, &blob);
+
+      if (error) {
+        throw std::invalid_argument(curl_easy_strerror(error));
+      }
+    }
+
     if (!verify) {
       curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
       curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
@@ -1984,6 +1997,7 @@ NB_MODULE(redc_ext, m) {
            arg("read_buffer_size"), arg("persist_cookies"), arg("max_total_connections"), arg("max_host_connections"),
            arg("max_idle_connections"), arg("max_concurrent_streams"), arg("pool_min_size"), arg("pool_max_size"),
            arg("threaded"))
+      .def("set_ca_bundle", &RedC::set_ca_bundle)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

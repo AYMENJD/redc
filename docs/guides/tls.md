@@ -56,3 +56,7 @@ A list sends one key share, for its first group. A server that picks another gro
 The list applies to HTTP/3 connections as well as to HTTP/1.1 and HTTP/2.
 
 The names are `X25519`, `P-256`, `P-384`, `P-521` and `X25519MLKEM768`. They are case-sensitive, and AWS-LC also takes `prime256v1`, `secp384r1`, `secp521r1` and `x25519` for the first four. A name it does not know fails the request with libcurl error 59.
+
+## CA bundle in memory
+
+`Client(ca_bundle=pem_bytes)` loads trusted server CA certificates from PEM bytes. Pass a string or path object to load them from a file. An explicit per-request `cert` file overrides the client default for that request.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from os import PathLike, fspath
 from types import TracebackType
 from typing import Any, BinaryIO, Callable, Literal, overload
 from urllib.parse import urlsplit
@@ -74,6 +75,8 @@ class Client:
         raise_for_status: bool = False,
         json_encoder: Callable[..., str | bytes] = json_dumps,
         keep_alive: bool = True,
+        *,
+        ca_bundle: str | PathLike[str] | bytes | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -272,7 +275,23 @@ class Client:
         self.__default_no_proxy = no_proxy
         self.__allowed_http_versions_set = set(self.allowed_http_versions)
         self.__timeout = timeout
-        self.__cert = cert if isinstance(cert, str) else trustifi.where()
+
+        if ca_bundle is None:
+            self.__cert = cert if isinstance(cert, str) else trustifi.where()
+        elif cert is not None:
+            raise ValueError("cert and ca_bundle cannot both be set")
+        elif isinstance(ca_bundle, bytes):
+            if not ca_bundle:
+                raise ValueError("ca_bundle PEM cannot be empty")
+
+            self.__cert = ""
+        else:
+            self.__cert = fspath(ca_bundle)
+
+            if not isinstance(self.__cert, str) or not self.__cert:
+                raise ValueError("ca_bundle must be a nonempty path or PEM bytes")
+
+        self.__ca_bundle_pem = ca_bundle if isinstance(ca_bundle, bytes) else None
         self.json_encoder = json_encoder
         self.__loop = asyncio.get_event_loop()
         self.__websockets: set[WebSocket] | None = None
@@ -289,6 +308,9 @@ class Client:
             pool_max_size=pool_max_size,
             threaded=self.__threaded,
         )
+
+        if isinstance(ca_bundle, bytes):
+            self.__redc_ext.set_ca_bundle(ca_bundle)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
@@ -2095,6 +2117,7 @@ class Client:
             self.__default_no_proxy if no_proxy is None else no_proxy,
             self.__timeout if timeout is None else timeout,
             max_message_bytes,
+            ca_bundle=None if cert else self.__ca_bundle_pem,
         )
 
         if self.__websockets is None:
