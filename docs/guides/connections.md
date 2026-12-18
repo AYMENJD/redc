@@ -47,3 +47,15 @@ A request can use `http`, `https`, or `file`. A redirect can use `http` or `http
 ## HTTP/2 prior knowledge
 
 Set `http_version="2-prior-knowledge"` to start cleartext HTTP/2 without an HTTP/1.1 upgrade. For HTTPS, libcurl 8.10.0 and later offer HTTP/2 only in ALPN. Use a dedicated client when all requests to an origin must use this mode, since libcurl can prefer a connection already in the pool.
+
+## WebSockets
+
+Open a WebSocket using an absolute `ws://` or `wss://` URL:
+
+```python
+async with client.websocket("wss://example.com/events") as socket:
+    await socket.send("hello")
+    print(await socket.recv())
+```
+
+`send()` accepts text or bytes. `recv()` returns one assembled message, or `None` after a peer close frame. `max_message_bytes` limits message size in either direction. The connection uses a dedicated libcurl HTTP/1.1 upgrade, with the client's headers, CA bundle and default timeout. The context manager closes the socket.

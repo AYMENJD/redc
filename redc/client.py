@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from types import TracebackType
 from typing import Any, BinaryIO, Callable, Literal, overload
+from urllib.parse import urlsplit
 
 import trustifi
 
@@ -17,6 +18,7 @@ from .sse import ServerSentEvent, _parse_events
 from .streaming import StreamResponse, _StreamTransfer
 from .upload import AsyncBody, _SizedUploadTransfer, _UploadTransfer
 from .utils import Headers, json_dumps, parse_base_url
+from .websocket import WebSocket
 
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
 _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
@@ -273,6 +275,8 @@ class Client:
         self.__cert = cert if isinstance(cert, str) else trustifi.where()
         self.json_encoder = json_encoder
         self.__loop = asyncio.get_event_loop()
+        self.__websockets: set[WebSocket] | None = None
+        self.__websocket_closing = False
         self.__threaded = backend == "threaded"
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
@@ -2059,6 +2063,54 @@ class Client:
             keep_alive=keep_alive,
         )
 
+    @asynccontextmanager
+    async def websocket(
+        self,
+        url: str,
+        *,
+        headers: dict[str | bytes, str | bytes | None] | None = None,
+        verify: bool = True,
+        cert: str | None = None,
+        proxy_url: str = "",
+        no_proxy: str | None = None,
+        timeout: tuple[float, float] | None = None,
+        max_message_bytes: int = 16 * 1024 * 1024,
+    ) -> AsyncIterator[WebSocket]:
+        """Connect to an absolute ws:// or wss:// URL."""
+
+        if self.__websocket_closing or not self.is_running:
+            raise RuntimeError("Client is closed")
+
+        parsed = urlsplit(url)
+
+        if parsed.scheme not in ("ws", "wss") or not parsed.hostname:
+            raise ValueError("websocket requires an absolute ws:// or wss:// URL")
+
+        ws = WebSocket(
+            url,
+            self.__build_headers(headers),
+            cert or self.__cert,
+            verify,
+            proxy_url,
+            self.__default_no_proxy if no_proxy is None else no_proxy,
+            self.__timeout if timeout is None else timeout,
+            max_message_bytes,
+        )
+
+        if self.__websockets is None:
+            self.__websockets = set()
+
+        self.__websockets.add(ws)
+
+        try:
+            await ws._connect()
+            yield ws
+        finally:
+            try:
+                await ws.aclose()
+            finally:
+                self.__websockets.discard(ws)
+
     async def close(self) -> None:
         """
         Close the RedC client and free up resources.
@@ -2066,6 +2118,11 @@ class Client:
         This method must be called when the client is no longer needed to avoid memory leaks
         or unexpected behavior
         """
+
+        self.__websocket_closing = True
+
+        if self.__websockets:
+            await asyncio.gather(*(ws.aclose() for ws in self.__websockets))
 
         if self.__threaded:
             await self.__loop.run_in_executor(None, self.__redc_ext.close)

@@ -8,6 +8,7 @@ from .response import Response
 from .sse import ServerSentEvent
 from .streaming import StreamResponse
 from .upload import AsyncBody
+from .websocket import WebSocket
 
 __all__ = [
     "exceptions",
@@ -21,6 +22,7 @@ __all__ = [
     "StreamResponse",
     "AsyncBody",
     "ServerSentEvent",
+    "WebSocket",
     "CURL_VERSION",
     "__version__",
     "__copyright__",

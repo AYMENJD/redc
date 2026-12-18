@@ -1,0 +1,162 @@
+#include "redc.h"
+#include "request_builder.h"
+#include <stdexcept>
+
+namespace {
+class WebSocketHandle {
+ public:
+  WebSocketHandle() : easy_(curl_easy_init()) {
+    if (!easy_) {
+      throw std::bad_alloc();
+    }
+  }
+
+  ~WebSocketHandle() {
+    close();
+  }
+
+  void configure(const char *url, const py_object &headers, const char *ca, bool verify, const char *proxy,
+                 const py_object &no_proxy, long timeout_ms, long connect_timeout_ms) {
+    set(CURLOPT_URL, url);
+    set(CURLOPT_PROTOCOLS_STR, "ws,wss");
+    set(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
+    set(CURLOPT_CONNECT_ONLY, 2L);
+    set(CURLOPT_NOSIGNAL, 1L);
+    set(CURLOPT_TIMEOUT_MS, timeout_ms);
+    set(CURLOPT_CONNECTTIMEOUT_MS, connect_timeout_ms);
+    set(CURLOPT_SSL_VERIFYPEER, verify ? 1L : 0L);
+    set(CURLOPT_SSL_VERIFYHOST, verify ? 2L : 0L);
+
+    if (*ca) {
+      set(CURLOPT_CAINFO, ca);
+    }
+
+    if (*proxy) {
+      set(CURLOPT_PROXY, proxy);
+    }
+
+    if (!no_proxy.is_none()) {
+      set(CURLOPT_NOPROXY, nb::cast<const char *>(no_proxy));
+    }
+
+    RequestBuilder::set_headers(easy_, headers, headers_);
+    set(CURLOPT_NOPROGRESS, 0L);
+    set(CURLOPT_XFERINFOFUNCTION, &WebSocketHandle::progress);
+    set(CURLOPT_XFERINFODATA, this);
+    set(CURLOPT_ERRORBUFFER, error_);
+  }
+
+  void connect() {
+    check(curl_easy_perform(easy_));
+    long status = 0;
+    check(curl_easy_getinfo(easy_, CURLINFO_RESPONSE_CODE, &status));
+
+    if (status != 101) {
+      throw std::runtime_error("WebSocket upgrade failed with HTTP " + std::to_string(status));
+    }
+  }
+
+  void interrupt() {
+    interrupted_.store(true, std::memory_order_relaxed);
+  }
+
+  void close() {
+    if (easy_) {
+      curl_easy_cleanup(easy_);
+      easy_ = nullptr;
+    }
+  }
+
+  uint64_t socket() {
+    ensure_open();
+    curl_socket_t fd = CURL_SOCKET_BAD;
+    check(curl_easy_getinfo(easy_, CURLINFO_ACTIVESOCKET, &fd));
+
+    if (fd == CURL_SOCKET_BAD) {
+      throw std::runtime_error("WebSocket has no active socket");
+    }
+
+    return static_cast<uint64_t>(fd);
+  }
+
+  py_object recv() {
+    ensure_open();
+    char data[16384];
+    size_t received = 0;
+    const curl_ws_frame *frame = nullptr;
+    CURLcode error = curl_ws_recv(easy_, data, sizeof(data), &received, &frame);
+
+    if (error == CURLE_AGAIN) {
+      return nb::none();
+    }
+
+    check(error);
+    const bool last = frame->bytesleft == 0;
+    const bool end_message = last && !(frame->flags & CURLWS_CONT);
+    const int kind = frame->flags & CURLWS_CLOSE    ? 2
+                     : frame->flags & CURLWS_TEXT   ? 0
+                     : frame->flags & CURLWS_BINARY ? 1
+                                                    : 3;
+
+    return nb::make_tuple(py_bytes(data, received), kind, end_message);
+  }
+
+  py_tuple send(const py_bytes &data, size_t offset, int kind) {
+    ensure_open();
+
+    if (offset > data.size()) {
+      throw std::out_of_range("WebSocket send offset");
+    }
+
+    const unsigned int flags = kind == 0 ? CURLWS_TEXT : kind == 1 ? CURLWS_BINARY : CURLWS_CLOSE;
+    size_t sent = 0;
+    CURLcode error = curl_ws_send(easy_, data.c_str() + offset, data.size() - offset, &sent, 0, flags);
+
+    if (error != CURLE_AGAIN) {
+      check(error);
+    }
+
+    return nb::make_tuple(sent, error == CURLE_AGAIN);
+  }
+
+ private:
+  template <typename T>
+  void set(CURLoption option, T value) {
+    check(curl_easy_setopt(easy_, option, value));
+  }
+
+  void ensure_open() const {
+    if (!easy_) {
+      throw std::runtime_error("WebSocket is closed");
+    }
+  }
+
+  void check(CURLcode code) const {
+    if (code != CURLE_OK) {
+      throw std::runtime_error(error_[0] ? error_ : curl_easy_strerror(code));
+    }
+  }
+
+  static int progress(void *self, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    return static_cast<WebSocketHandle *>(self)->interrupted_.load(std::memory_order_relaxed) ? 1 : 0;
+  }
+
+  CURL *easy_;
+  CurlSlist headers_;
+  std::atomic<bool> interrupted_{false};
+  char error_[CURL_ERROR_SIZE]{};
+};
+}  // namespace
+
+void bind_websocket(nb::module_ &m) {
+  nb::class_<WebSocketHandle>(m, "_WebSocketHandle")
+      .def(nb::init<>())
+      .def("configure", &WebSocketHandle::configure, arg("url"), arg("headers"), arg("ca"), arg("verify"), arg("proxy"),
+           arg("no_proxy").none(), arg("timeout_ms"), arg("connect_timeout_ms"))
+      .def("connect", &WebSocketHandle::connect, nb::call_guard<nb::gil_scoped_release>())
+      .def("interrupt", &WebSocketHandle::interrupt)
+      .def("socket", &WebSocketHandle::socket)
+      .def("send", &WebSocketHandle::send)
+      .def("recv", &WebSocketHandle::recv)
+      .def("close", &WebSocketHandle::close, nb::call_guard<nb::gil_scoped_release>());
+}

@@ -1972,8 +1972,12 @@ int redc_tp_clear(PyObject *self) {
 
 PyType_Slot slots[] = {{Py_tp_traverse, (void *)redc_tp_traverse}, {Py_tp_clear, (void *)redc_tp_clear}, {0, nullptr}};
 
+void bind_websocket(nb::module_ &m);
+
 NB_MODULE(redc_ext, m) {
   m.attr("_READFUNC_PAUSE") = CURL_READFUNC_PAUSE;
+
+  bind_websocket(m);
   nb::class_<RedC>(m, "RedC", nb::type_slots(slots))
       .def(nb::init<const long &, const bool &, const long &, const long &, const long &, const long &, const long &,
                     const long &, const bool &>(),

@@ -50,6 +50,7 @@ nanobind_add_module(
   NOMINSIZE
   redc/ext/redc.cpp
   redc/ext/request_builder.cpp
+  redc/ext/websocket.cpp
 )
 nanobind_add_module(
   redc_ext_url
