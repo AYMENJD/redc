@@ -291,6 +291,7 @@ class RedC {
   bool threaded_mode_;
   bool kicking_{false};
   bool deferred_zero_{false};
+  bool zero_timer_pending_{false};
 
   py_object asyncio_;
   py_object loop_;

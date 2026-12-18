@@ -588,6 +588,8 @@ void RedC::on_socket_event(int fd, int action) {
 }
 
 void RedC::on_timer_event() {
+  zero_timer_pending_ = false;
+
   if (!running_) {
     return;
   }
@@ -597,6 +599,12 @@ void RedC::on_timer_event() {
 
 // (Re)arm the loop timer with libcurl's requested delay; -1 means "no timer".
 void RedC::schedule_timer(long timeout_ms) {
+  if (timeout_ms == 0 && zero_timer_pending_) {
+    return;
+  }
+
+  zero_timer_pending_ = timeout_ms == 0;
+
   if (!timer_handle_.is_none()) {
     timer_handle_.attr("cancel")();
     timer_handle_ = nb::none();
@@ -1192,6 +1200,13 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
       active_requests_.emplace(easy, std::move(req));
       handed_off = true;
+
+      // With an existing transfer, let one scheduled timer start newly queued
+      // work even when the existing connection has no socket activity.
+      if (!will_kick && deferred_zero_) {
+        deferred_zero_ = false;
+        schedule_timer(0);
+      }
     }
 
     result_future = std::move(future);
