@@ -82,6 +82,7 @@ class Client:
         doh_url: str | None = None,
         dns_servers: str | None = None,
         happy_eyeballs_delay_ms: int | None = None,
+        netrc_file: str | PathLike[str] | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -369,6 +370,14 @@ class Client:
                 )
 
             self.__redc_ext.set_happy_eyeballs_delay(happy_eyeballs_delay_ms)
+
+        if netrc_file is not None:
+            path = fspath(netrc_file)
+
+            if not isinstance(path, str) or not path or "\0" in path:
+                raise ValueError("netrc_file must be a nonempty path")
+
+            self.__redc_ext.set_netrc(path)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"

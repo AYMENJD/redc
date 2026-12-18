@@ -48,3 +48,11 @@ await client.get("file:///tmp/notes.txt")
 ```
 
 `file://` reads the local file. It is not an HTTP response from a server, and a redirect cannot turn into one.
+
+Pass `netrc_file` to enable authentication from a specific netrc file:
+
+```python
+client = Client(netrc_file="/home/user/.netrc")
+```
+
+When `netrc_file` is omitted or `None`, netrc authentication is disabled. Explicit `auth=` or an `Authorization` header takes precedence.

@@ -246,6 +246,10 @@ void RedC::set_happy_eyeballs_delay(long milliseconds) {
   happy_eyeballs_delay_ = milliseconds;
 }
 
+void RedC::set_netrc(const string &path) {
+  netrc_file_ = path;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1233,6 +1237,34 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     RequestBuilder::set_cookies(easy, cookies);
+
+    if (!netrc_file_.empty() && auth.is_none()) {
+      bool explicit_authorization = false;
+
+      if (!headers.is_none()) {
+        for (auto header : headers) {
+          const string line = get_as_string(header);
+
+          if (line.compare(0, 14, "authorization:") == 0 || line == "authorization;") {
+            explicit_authorization = true;
+            break;
+          }
+        }
+      }
+
+      if (!explicit_authorization) {
+        CURLcode error = curl_easy_setopt(easy, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_OPTIONAL));
+
+        if (!error) {
+          error = curl_easy_setopt(easy, CURLOPT_NETRC_FILE, netrc_file_.c_str());
+        }
+
+        if (error) {
+          throw std::invalid_argument(curl_easy_strerror(error));
+        }
+      }
+    }
+
     RequestBuilder::set_auth(easy, auth);
     RequestBuilder::set_params(easy, url, params);
 
@@ -2074,6 +2106,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_dns_servers", &RedC::set_dns_servers)
 
       .def("set_happy_eyeballs_delay", &RedC::set_happy_eyeballs_delay)
+
+      .def("set_netrc", &RedC::set_netrc)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))
