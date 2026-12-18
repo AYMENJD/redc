@@ -174,9 +174,10 @@ struct Request {
   bool content_length_reserved{false};
 };
 
-struct PendingRequest {
-  CURL *easy;
+struct WorkerCommand {
+  CURL *easy{nullptr};
   std::unique_ptr<Request> request;
+  py_object cancelled_future;
 };
 
 struct Result {
@@ -202,6 +203,8 @@ struct Result {
   curl_off_t upload_size;
   curl_off_t upload_speed;
   curl_off_t elapsed;
+  // Cancellation hands Python references back to the loop for destruction.
+  py_object cancelled_future{};
 };
 
 struct SocketChange {
@@ -222,6 +225,7 @@ class RedC {
 
   bool is_running();
   void close();
+  void cancel(nb::handle future);
   string redc_curl_version();
 
   py_list get_cookies(bool netscape);
@@ -256,6 +260,7 @@ class RedC {
   static void share_unlock_cb(CURL *handle, curl_lock_data data, RedC *self);
 
   void worker_loop();
+  void enqueue_worker_command(WorkerCommand command);
   void drain_completed();
   void CHECK_RUNNING();
 
@@ -310,8 +315,9 @@ class RedC {
   std::thread worker_thread_;
   std::mutex share_mutex_;
   std::mutex handle_pool_mutex_;
+  std::mutex worker_queue_mutex_;
   moodycamel::ReaderWriterQueue<CURL *> handle_pool_;
-  moodycamel::ReaderWriterQueue<PendingRequest> queue_;
+  moodycamel::ReaderWriterQueue<WorkerCommand> queue_;
   moodycamel::ReaderWriterQueue<std::vector<Result>> result_queue_;
   std::atomic<bool> polling_{false};
 

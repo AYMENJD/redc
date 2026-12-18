@@ -268,6 +268,7 @@ class Client:
         self.__timeout = timeout
         self.__cert = cert if isinstance(cert, str) else trustifi.where()
         self.json_encoder = json_encoder
+        self.__threaded = backend == "threaded"
         self.__loop = asyncio.get_event_loop()
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
@@ -278,7 +279,7 @@ class Client:
             max_concurrent_streams=max_concurrent_streams,
             pool_min_size=pool_min_size,
             pool_max_size=pool_max_size,
-            threaded=backend == "threaded",
+            threaded=self.__threaded,
         )
 
         self.__set_default_headers()
@@ -616,43 +617,47 @@ class Client:
         if self.__base_url:
             url = f"{self.__base_url}{url.lstrip('/')}"
 
-        return Response.from_result(
-            result=await self.__redc_ext.request(
-                method=method,
-                url=url,
-                params=params,
-                raw_data=json,
-                data=data,
-                files=files,
-                headers=headers,
-                cookies=cookies,
-                http_version=http_version or self.__default_http_version,
-                tls_version=tls_version,
-                tls_version_max=tls_version_max,
-                timeout_ms=int(timeout * 1000),
-                connect_timeout_ms=int(connect_timeout * 1000),
-                allow_redirects=allow_redirects,
-                proxy_url=proxy_url,
-                no_proxy="" if no_proxy is None else no_proxy,
-                no_proxy_set=no_proxy is not None,
-                interface=interface,
-                unix_socket=unix_socket,
-                ip_version=ip_version,
-                auth=auth,
-                verify=verify,
-                cert=cert or self.__cert,
-                stream_callback=stream_callback,
-                progress_callback=progress_callback,
-                verbose=self.verbose or verbose,
-                keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
-                tls_groups=tls_groups or "",
-            ),
-            raise_for_status=self.raise_for_status,
+        future = self.__redc_ext.request(
+            method=method,
+            url=url,
+            params=params,
+            raw_data=json,
+            data=data,
+            files=files,
+            headers=headers,
+            cookies=cookies,
+            http_version=http_version or self.__default_http_version,
+            tls_version=tls_version,
+            tls_version_max=tls_version_max,
+            timeout_ms=int(timeout * 1000),
+            connect_timeout_ms=int(connect_timeout * 1000),
+            allow_redirects=allow_redirects,
+            proxy_url=proxy_url,
+            no_proxy="" if no_proxy is None else no_proxy,
+            no_proxy_set=no_proxy is not None,
+            interface=interface,
+            unix_socket=unix_socket,
+            ip_version=ip_version,
+            auth=auth,
+            verify=verify,
+            cert=cert or self.__cert,
+            stream_callback=stream_callback,
+            progress_callback=progress_callback,
+            verbose=self.verbose or verbose,
+            keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
+            tls_groups=tls_groups or "",
         )
 
     async def get(
         self,
         url: str,
+        try:
+            result = await future
+        except asyncio.CancelledError:
+            self.__redc_ext.cancel(future)
+            raise
+
+        return Response.from_result(result=result, raise_for_status=self.raise_for_status)
         params: (
             dict[str, str | list[str] | None]
             | list[tuple[str, str]]
@@ -1903,7 +1908,10 @@ class Client:
         or unexpected behavior
         """
 
-        return await self.__loop.run_in_executor(None, self.__redc_ext.close)
+        if self.__threaded:
+            await self.__loop.run_in_executor(None, self.__redc_ext.close)
+        else:
+            self.__redc_ext.close()
 
     def __build_headers(
         self, headers: dict[str | bytes, str | bytes | None] | None

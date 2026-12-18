@@ -1,9 +1,10 @@
 import asyncio
 import gc
+import sys
 
 import pytest
 
-from redc import Client, Response
+from redc import Client, Response, StreamCallback
 from redc.utils import Headers
 
 LIMIT = 16 * 1024 * 1024
@@ -163,6 +164,30 @@ async def test_multipart_stream_error_is_raised(raw_client):
 
 
 # ------------------------------------------------------------------ lifetime
+async def test_cancellation_during_completion(raw_client, backend, monkeypatch):
+    errors = []
+    monkeypatch.setattr(sys, "unraisablehook", errors.append)
+    loop = asyncio.get_running_loop()
+
+    def cancel_on_chunk(data, size):
+        if backend == "threaded":
+            loop.call_soon_threadsafe(task.cancel)
+        else:
+            task.cancel()
+
+    async for url in serve(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"):
+        task = asyncio.create_task(
+            raw_client.get(url, stream_callback=StreamCallback(cancel_on_chunk))
+        )
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 3)
+
+        response = await raw_client.get(url)
+        assert response.content == b"ok"
+
+    assert errors == []
+
+
 async def test_destroying_threaded_client_with_request_in_flight(backend, server_url):
     """~RedC() used to join the worker while holding the GIL the worker needed -> deadlock."""
     c = Client(**({"backend": "threaded"} if backend == "threaded" else {}))

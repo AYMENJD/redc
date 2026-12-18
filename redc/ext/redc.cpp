@@ -5,6 +5,7 @@
 #include "utils/py_utils.h"
 #include <cstring>
 #include <iostream>
+#include <new>
 #include <sstream>
 #include <stdexcept>
 
@@ -259,8 +260,12 @@ void RedC::release_handle(CURL *easy) {
 }
 
 void RedC::close() {
-  if (!running_.exchange(false)) {
-    return;
+  {
+    // Stop accepting commands before joining the worker or cleaning up curl.
+    std::lock_guard<std::mutex> lock(worker_queue_mutex_);
+    if (!running_.exchange(false)) {
+      return;
+    }
   }
 
   if (threaded_mode_) {
@@ -307,14 +312,14 @@ void RedC::close() {
     multi_handle_ = nullptr;
   }
 
-  if (share_handle_) {
-    curl_share_cleanup(share_handle_);
-    share_handle_ = nullptr;
-  }
-
   CURL *easy;
   while (handle_pool_.try_dequeue(easy)) {
     curl_easy_cleanup(easy);
+  }
+
+  if (share_handle_) {
+    curl_share_cleanup(share_handle_);
+    share_handle_ = nullptr;
   }
 }
 
@@ -971,6 +976,11 @@ static inline bool interpreter_is_finalizing() {
 }
 
 void RedC::complete_request_future(Result &req) {
+  if (req.cancelled_future.is_valid() || req.request->future.is_none() ||
+      nb::cast<bool>(req.request->future.attr("done")())) {
+    return;
+  }
+
   if (req.request->error_value.is_valid()) {
     // A user callback raised: surface the original exception.
     set_future_exception(*req.request, req.request->error_value);
@@ -1004,6 +1014,10 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
                         const char *ip_version, const py_object &auth, const bool &verify, const char *cert,
                         const py_object &stream_callback, const py_object &progress_callback, const bool &verbose,
                         const bool &keep_alive, const char *tls_groups) {
+  std::unique_lock<std::mutex> worker_lock(worker_queue_mutex_, std::defer_lock);
+  if (threaded_mode_) {
+    worker_lock.lock();
+  }
   CHECK_RUNNING();
 
   if (isNullOrEmpty(method) || isNullOrEmpty(url)) {
@@ -1168,10 +1182,8 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     if (threaded_mode_) {
-      queue_.enqueue(PendingRequest{easy, std::move(req)});
-      if (polling_.load(std::memory_order_seq_cst)) {
-        curl_multi_wakeup(multi_handle_);
-      }
+      enqueue_worker_command({easy, std::move(req), {}});
+      handed_off = true;
     } else {
       // A synchronous kick is only cheap while no other transfer is in flight:
       // curl_multi_socket_action(TIMEOUT) walks the multi handle, so under
@@ -1231,8 +1243,8 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       auto it = active_requests_.find(easy);
       if (it != active_requests_.end()) {
         py_object fut = it->second->future;
-        active_requests_.erase(it);  // destroys the Request
         curl_multi_remove_handle(multi_handle_, easy);
+        active_requests_.erase(it);
         release_handle(easy);
         try {
           if (!fut.is_none())
@@ -1247,11 +1259,46 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
   return result_future;
 }
 
+// The caller holds worker_queue_mutex_ until the command is queued and the worker is woken.
+void RedC::enqueue_worker_command(WorkerCommand command) {
+  if (!queue_.enqueue(std::move(command))) {
+    throw std::bad_alloc();
+  }
+  if (polling_.load(std::memory_order_seq_cst)) {
+    curl_multi_wakeup(multi_handle_);
+  }
+}
+
+void RedC::cancel(nb::handle future) {
+  if (threaded_mode_) {
+    std::lock_guard<std::mutex> lock(worker_queue_mutex_);
+    if (running_) {
+      // Keep the future alive until the worker has looked up its exact transfer.
+      enqueue_worker_command({nullptr, nullptr, nb::borrow(future)});
+    }
+    return;
+  }
+
+  if (!running_) {
+    return;
+  }
+  auto it = std::find_if(active_requests_.begin(), active_requests_.end(),
+                         [future](const auto &entry) { return entry.second->future.is(future); });
+  if (it != active_requests_.end()) {
+    CURL *easy = it->first;
+    curl_multi_remove_handle(multi_handle_, easy);
+    active_requests_.erase(it);
+    release_handle(easy);
+    apply_socket_changes();
+  }
+}
+
 // Runs on the worker thread. Completed transfers are handed to the event loop
 // through result_queue_ + one pre-bound callback (no per-batch closure).
 void RedC::worker_loop() {
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>> active;
   active.reserve(pool_max_size_);
+  std::vector<Result> completed_batch;
 
   // Interpreter is shutting down: Python references can no longer be released
   // safely, and destroying them without the GIL crashes. Leak them instead; the
@@ -1260,11 +1307,8 @@ void RedC::worker_loop() {
     if (!req) {
       return;
     }
-    static auto *graveyard = new std::vector<py_object>();  // never freed
-    auto keep = [&](py_object &o) {
-      if (o.is_valid()) {
-        graveyard->push_back(std::move(o));
-      }
+    auto keep = [](py_object &o) {
+      (void)o.release();
     };
     keep(req->future);
     keep(req->future_set_result);
@@ -1283,7 +1327,7 @@ void RedC::worker_loop() {
     }
   };
 
-  // Move finished transfers into completed_batch_. Pure C++ state, no GIL
+  // Move finished transfers into completed_batch. Pure C++ state, no GIL
   // needed.
   auto collect = [&]() {
     bool any = false;
@@ -1297,7 +1341,7 @@ void RedC::worker_loop() {
 
         auto it = active.find(easy);
         if (it != active.end()) {
-          completed_batch_.push_back(create_result(easy, curl_code, std::move(it->second)));
+          completed_batch.push_back(create_result(easy, curl_code, std::move(it->second)));
           active.erase(it);
         }
         release_handle(easy);
@@ -1309,29 +1353,31 @@ void RedC::worker_loop() {
 
   // Schedule completion of the batch on the event loop.
   auto deliver = [&]() {
-    if (completed_batch_.empty()) {
+    if (completed_batch.empty()) {
       return;
     }
 
     if (interpreter_is_finalizing()) {
-      for (auto &r : completed_batch_) {
+      for (auto &r : completed_batch) {
         abandon(r.request.get());
+        (void)r.cancelled_future.release();
       }
-      completed_batch_.clear();
+      completed_batch.clear();
       return;
     }
 
     acq_gil gil;
     if (!gil.is_valid()) {
-      for (auto &r : completed_batch_) {
+      for (auto &r : completed_batch) {
         abandon(r.request.get());
+        (void)r.cancelled_future.release();
       }
-      completed_batch_.clear();
+      completed_batch.clear();
       return;
     }
 
-    result_queue_.enqueue(std::move(completed_batch_));
-    completed_batch_.clear();
+    result_queue_.enqueue(std::move(completed_batch));
+    completed_batch.clear();
     try {
       loop_call_soon_threadsafe_(drain_callback_);
     } catch (...) {
@@ -1339,11 +1385,28 @@ void RedC::worker_loop() {
   };
 
   while (running_) {
-    PendingRequest pending;
+    WorkerCommand pending;
     bool added_any = false;
 
-    while (queue_.try_dequeue(pending)) {
+    while (running_ && queue_.try_dequeue(pending)) {
       CURL *easy = pending.easy;
+      if (!easy) {
+        Result cancelled{};
+        auto it = std::find_if(active.begin(), active.end(),
+                               [&](const auto &entry) { return entry.second->future.is(pending.cancelled_future); });
+        if (it != active.end()) {
+          easy = it->first;
+          curl_multi_remove_handle(multi_handle_, easy);
+          cancelled.request = std::move(it->second);
+          active.erase(it);
+          release_handle(easy);
+        }
+        // A callback can retain the client. Release these references on the
+        // loop so its destructor cannot try to join its own worker thread.
+        cancelled.cancelled_future = std::move(pending.cancelled_future);
+        completed_batch.push_back(std::move(cancelled));
+        continue;
+      }
 
       const CURLMcode mcurl_code = curl_multi_add_handle(multi_handle_, easy);
       if (mcurl_code != CURLM_OK) {
@@ -1354,10 +1417,13 @@ void RedC::worker_loop() {
           if (gil.is_valid()) {
             try {
               loop_call_soon_threadsafe_(nb::cpp_function([request = std::move(pending.request), mcurl_code]() {
+                if (nb::cast<bool>(request->future.attr("done")())) {
+                  return;
+                }
                 const char *err = curl_multi_strerror(mcurl_code);
-
-                request->future_set_exception(std::runtime_error("CURLM " + std::to_string((int)mcurl_code) + ": " +
-                                                                 (err ? err : "unknown error")));
+                auto message = "CURLM " + std::to_string((int)mcurl_code) + ": " + (err ? err : "unknown error");
+                py_object exc = nb::steal(PyObject_CallFunction(PyExc_RuntimeError, "s", message.c_str()));
+                set_future_exception(*request, exc);
               }));
             } catch (...) {
             }
@@ -1374,14 +1440,17 @@ void RedC::worker_loop() {
       added_any = true;
     }
 
+    if (!running_) {
+      break;
+    }
+
     if (added_any) {
       curl_multi_perform(multi_handle_, &still_running_);
       // A transfer can complete inside this very call (file://, immediate
       // errors). Deliver it now instead of after the next poll.
-      if (collect()) {
-        deliver();
-      }
+      collect();
     }
+    deliver();
 
     long timeout_ms = -1;
     curl_multi_timeout(multi_handle_, &timeout_ms);
@@ -1414,50 +1483,61 @@ void RedC::worker_loop() {
     }
   }
 
-  curl_multi_perform(multi_handle_, &still_running_);
   collect();
   deliver();
 
-  if (interpreter_is_finalizing()) {
+  auto shutdown = [&](bool python_available) {
+    auto dispose_request = [&](Request *req) {
+      if (!python_available) {
+        abandon(req);
+        return;
+      }
+      try {
+        loop_call_soon_threadsafe_(nb::cpp_function([future = std::move(req->future)]() { future.attr("cancel")(); }));
+      } catch (...) {
+      }
+    };
+
     for (auto &[easy, request] : active) {
       curl_multi_remove_handle(multi_handle_, easy);
       curl_easy_cleanup(easy);
-      abandon(request.get());
+      dispose_request(request.get());
     }
     active.clear();
-    return;
-  }
 
-  // Requests own Python objects: they must be destroyed with the GIL held.
-  acq_gil gil;
-  if (!gil.is_valid()) {
-    for (auto &[easy, request] : active) {
-      abandon(request.get());
+    WorkerCommand pending;
+    while (queue_.try_dequeue(pending)) {
+      if (pending.easy) {
+        curl_easy_cleanup(pending.easy);
+        dispose_request(pending.request.get());
+      } else if (!python_available) {
+        (void)pending.cancelled_future.release();
+      }
     }
-    active.clear();
-    return;
-  }
+  };
 
-  for (auto &[easy, request] : active) {
-    curl_multi_remove_handle(multi_handle_, easy);
-    curl_easy_cleanup(easy);
-
-    try {
-      loop_call_soon_threadsafe_(
-          nb::cpp_function([future = std::move(request->future)]() { future.attr("cancel")(); }));
-    } catch (...) {
-    }
+  // Requests own Python objects. Drain both attached and queued requests before freeing curl.
+  if (interpreter_is_finalizing()) {
+    shutdown(false);
+  } else {
+    acq_gil gil;
+    shutdown(gil.is_valid());
   }
-  active.clear();
 }
 
 // Event loop thread: complete every finished transfer handed over by the
 // worker.
 void RedC::drain_completed() {
+  auto alive = alive_;
   std::vector<Result> batch;
   while (result_queue_.try_dequeue(batch)) {
     for (auto &req : batch) {
       complete_request_future(req);
+    }
+    // Releasing a callback can drop the last reference to this client.
+    batch.clear();
+    if (!alive->load(std::memory_order_acquire)) {
+      return;
     }
   }
 }
@@ -1766,6 +1846,7 @@ NB_MODULE(redc_ext, m) {
            arg("max_idle_connections"), arg("max_concurrent_streams"), arg("pool_min_size"), arg("pool_max_size"),
            arg("threaded"))
       .def("is_running", &RedC::is_running)
+      .def("cancel", &RedC::cancel, arg("future"))
       .def("request", &RedC::request, arg("method"), arg("url"), arg("params") = nb::none(),
            arg("raw_data") = nb::none(), arg("data") = nb::none(), arg("files") = nb::none(),
            arg("headers") = nb::none(), arg("cookies") = nb::none(), arg("http_version") = "3",

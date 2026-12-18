@@ -1,6 +1,9 @@
+import asyncio
+import weakref
+
 import pytest
 
-from redc import Client
+from redc import Client, StreamCallback
 
 
 async def test_manual_close(server_url):
@@ -11,3 +14,72 @@ async def test_manual_close(server_url):
 
     with pytest.raises(RuntimeError):
         await client.get("/get")
+
+
+@pytest.mark.parametrize(
+    "drop_client", [False, True], ids=["reuse-client", "drop-client"]
+)
+async def test_cancellation_releases_connection(backend, drop_client):
+    request_started = asyncio.Event()
+    disconnected = asyncio.Event()
+
+    async def serve(reader, writer):
+        try:
+            request = await reader.readuntil(b"\r\n\r\n")
+            if request.startswith(b"GET /slow "):
+                request_started.set()
+                await reader.read()
+                disconnected.set()
+            else:
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                )
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    def retain_client(client):
+        def on_chunk(data, size):
+            assert client.is_running
+
+        return StreamCallback(on_chunk)
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        client = Client(
+            base_url=f"http://127.0.0.1:{port}",
+            backend="threaded" if backend == "threaded" else "asyncio",
+            max_host_connections=1,
+        )
+        client_ref = weakref.ref(client)
+        task = asyncio.create_task(
+            client.get("/slow", stream_callback=retain_client(client))
+        )
+        try:
+            await asyncio.wait_for(request_started.wait(), 3)
+            if drop_client:
+                client = None
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+
+            # The server never replies to /slow. The cancelled transfer must
+            # release its socket and free the connection slot.
+            await asyncio.wait_for(disconnected.wait(), 3)
+            if client is not None:
+                response = await asyncio.wait_for(client.get("/fast"), 3)
+                assert response.content == b"ok"
+            else:
+
+                async def wait_for_collection():
+                    while client_ref() is not None:
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_collection(), 3)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            remaining_client = client_ref()
+            if remaining_client is not None:
+                await remaining_client.close()
