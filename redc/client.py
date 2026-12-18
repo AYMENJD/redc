@@ -577,12 +577,35 @@ class Client:
         files: (
             dict[
                 str,
-                str
-                | bytes
-                | BinaryIO
-                | tuple[str, str | bytes | BinaryIO]
-                | tuple[str, str | bytes | BinaryIO, str]
-                | tuple[str, str | bytes | BinaryIO, str, dict[str, str]],
+                (
+                    (str | bytes | BinaryIO)
+                    | tuple[str, (str | bytes | BinaryIO)]
+                    | tuple[str, (str | bytes | BinaryIO), str]
+                    | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                ),
+            ]
+            | list[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ]
+            ]
+            | tuple[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ],
+                ...,
             ]
             | None
         ) = None,
@@ -1235,12 +1258,35 @@ class Client:
         files: (
             dict[
                 str,
-                str
-                | bytes
-                | BinaryIO
-                | tuple[str, str | bytes | BinaryIO]
-                | tuple[str, str | bytes | BinaryIO, str]
-                | tuple[str, str | bytes | BinaryIO, str, dict[str, str]],
+                (
+                    (str | bytes | BinaryIO)
+                    | tuple[str, (str | bytes | BinaryIO)]
+                    | tuple[str, (str | bytes | BinaryIO), str]
+                    | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                ),
+            ]
+            | list[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ]
+            ]
+            | tuple[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ],
+                ...,
             ]
             | None
         ) = None,
@@ -1448,12 +1494,35 @@ class Client:
         files: (
             dict[
                 str,
-                str
-                | bytes
-                | BinaryIO
-                | tuple[str, str | bytes | BinaryIO]
-                | tuple[str, str | bytes | BinaryIO, str]
-                | tuple[str, str | bytes | BinaryIO, str, dict[str, str]],
+                (
+                    (str | bytes | BinaryIO)
+                    | tuple[str, (str | bytes | BinaryIO)]
+                    | tuple[str, (str | bytes | BinaryIO), str]
+                    | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                ),
+            ]
+            | list[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ]
+            ]
+            | tuple[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ],
+                ...,
             ]
             | None
         ) = None,
@@ -1661,12 +1730,35 @@ class Client:
         files: (
             dict[
                 str,
-                str
-                | bytes
-                | BinaryIO
-                | tuple[str, str | bytes | BinaryIO]
-                | tuple[str, str | bytes | BinaryIO, str]
-                | tuple[str, str | bytes | BinaryIO, str, dict[str, str]],
+                (
+                    (str | bytes | BinaryIO)
+                    | tuple[str, (str | bytes | BinaryIO)]
+                    | tuple[str, (str | bytes | BinaryIO), str]
+                    | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                ),
+            ]
+            | list[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ]
+            ]
+            | tuple[
+                tuple[
+                    str,
+                    (
+                        (str | bytes | BinaryIO)
+                        | tuple[str, (str | bytes | BinaryIO)]
+                        | tuple[str, (str | bytes | BinaryIO), str]
+                        | tuple[str, (str | bytes | BinaryIO), str, dict[str, str]]
+                    ),
+                ],
+                ...,
             ]
             | None
         ) = None,

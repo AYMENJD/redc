@@ -56,3 +56,5 @@ client = Client(netrc_file="/home/user/.netrc")
 ```
 
 When `netrc_file` is omitted or `None`, netrc authentication is disabled. Explicit `auth=` or an `Authorization` header takes precedence.
+
+To repeat a multipart field, pass a list of pairs to `files`. For example, use `files=[("images", ("one.png", first)), ("images", ("two.png", second))]` to send both files under the same field name.

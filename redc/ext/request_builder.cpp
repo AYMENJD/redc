@@ -239,43 +239,62 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
       }
     }
 
+    auto add_file = [&](nb::handle field, nb::handle value) {
+      string field_name = get_as_string(field);
+      curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
+      curl_mime_name(part, field_name.c_str());
+
+      py_tuple t_file;
+      string s_file;
+
+      if (nb::try_cast(value, t_file)) {
+        if (t_file.size() >= 2) {
+          curl_mime_filename(part, get_as_string(t_file[0]).c_str());
+          handle_mime_content(req, part, t_file[1]);
+
+          if (t_file.size() >= 3) {
+            curl_mime_type(part, get_as_string(t_file[2]).c_str());
+          }
+
+          py_dict t_headers;
+
+          if (t_file.size() >= 4 && nb::try_cast(t_file[3], t_headers)) {
+            struct curl_slist *part_headers = nullptr;
+
+            for (auto h : t_headers) {
+              string hs = get_as_string(h.first) + ": " + get_as_string(h.second);
+              part_headers = curl_slist_append(part_headers, hs.c_str());
+            }
+
+            curl_mime_headers(part, part_headers, 1);
+          }
+        }
+      } else if (nb::try_cast(value, s_file)) {
+        curl_mime_filedata(part, s_file.c_str());
+      } else {
+        handle_mime_content(req, part, value);
+        curl_mime_filename(part, field_name.c_str());
+      }
+    };
+
     py_dict dict_files;
     if (nb::try_cast(files, dict_files)) {
       for (auto item : dict_files) {
-        string field_name = get_as_string(item.first);
-        nb::handle value = item.second;
+        add_file(item.first, item.second);
+      }
+    } else {
+      if (!nb::isinstance<py_list>(files) && !nb::isinstance<py_tuple>(files)) {
+        throw std::invalid_argument("files must be a dict or a sequence of (field, file) pairs");
+      }
 
-        curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
-        curl_mime_name(part, field_name.c_str());
+      for (nb::handle entry : nb::borrow<nb::iterable>(files)) {
+        py_tuple pair;
 
-        py_tuple t_file;
-        string s_file;
-
-        if (nb::try_cast(value, t_file)) {
-          if (t_file.size() >= 2) {
-            curl_mime_filename(part, get_as_string(t_file[0]).c_str());
-            handle_mime_content(req, part, t_file[1]);
-
-            if (t_file.size() >= 3) {
-              curl_mime_type(part, get_as_string(t_file[2]).c_str());
-            }
-
-            py_dict t_headers;
-            if (t_file.size() >= 4 && nb::try_cast(t_file[3], t_headers)) {
-              struct curl_slist *part_headers = nullptr;
-              for (auto h : t_headers) {
-                string hs = get_as_string(h.first) + ": " + get_as_string(h.second);
-                part_headers = curl_slist_append(part_headers, hs.c_str());
-              }
-              curl_mime_headers(part, part_headers, 1);
-            }
-          }
-        } else if (nb::try_cast(value, s_file)) {
-          curl_mime_filedata(part, s_file.c_str());
-        } else {
-          handle_mime_content(req, part, value);
-          curl_mime_filename(part, field_name.c_str());
+        if (!nb::try_cast(entry, pair) || pair.size() != 2) {
+          throw std::invalid_argument("files entries must be (field, file) pairs");
         }
+
+        add_file(pair[0], pair[1]);
       }
     }
     curl_easy_setopt(easy, CURLOPT_MIMEPOST, req->curl_mime_.mime);
