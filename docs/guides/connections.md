@@ -63,3 +63,15 @@ async with client.websocket("wss://example.com/events") as socket:
 ## DNS over HTTPS
 
 `Client(doh_url="https://resolver.example/dns-query")` uses libcurl's DNS-over-HTTPS resolver. The resolver's own hostname can use the system resolver for bootstrap. Resolver certificate and hostname verification stay on, including when a request sets `verify=False`. A DoH endpoint can inherit the CA material used by the transfer. SOCKS proxies that perform remote resolution use their own resolver.
+
+Use `dns_servers` to set a comma-separated list of DNS server addresses. This requires a libcurl build with c-ares. Omit the port to use port 53. Enclose IPv6 addresses in brackets when specifying a port:
+
+```python
+# IPv4: default port and custom port
+client = Client(dns_servers="192.0.2.53,192.0.2.54:5353")
+
+# IPv6: default port and custom port
+client = Client(dns_servers="2001:db8::53,[2001:db8::54]:5353")
+```
+
+A proxy performing remote resolution uses its own DNS settings.

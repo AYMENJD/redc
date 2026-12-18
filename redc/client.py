@@ -80,6 +80,7 @@ class Client:
         pinned_public_key: str | None = None,
         require_ocsp_staple: bool = False,
         doh_url: str | None = None,
+        dns_servers: str | None = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -347,6 +348,18 @@ class Client:
                 )
 
             self.__redc_ext.set_doh_url(doh_url)
+
+        if dns_servers is not None:
+            if (
+                not isinstance(dns_servers, str)
+                or not dns_servers.strip()
+                or "\0" in dns_servers
+            ):
+                raise ValueError(
+                    "dns_servers must be a comma-separated list of addresses"
+                )
+
+            self.__redc_ext.set_dns_servers(dns_servers)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"

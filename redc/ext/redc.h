@@ -237,6 +237,8 @@ class RedC {
 
   void set_doh_url(const string &url);
 
+  void set_dns_servers(const string &servers);
+
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
@@ -302,6 +304,8 @@ class RedC {
   bool require_ocsp_staple_{false};
 
   string doh_url_;
+
+  string dns_servers_;
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;
