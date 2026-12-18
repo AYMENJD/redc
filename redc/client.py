@@ -51,7 +51,7 @@ class Client:
         read_buffer_size: int = 16384,
         headers: dict[str, str | None] | None = None,
         persist_cookies: bool = False,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] = "3",
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"] = "3",
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] = "default",
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] = "default",
         tls_groups: str | None = None,
@@ -201,14 +201,14 @@ class Client:
                 Default is ``True``
         """
 
-        self.allowed_http_versions = ("auto", "1", "1.1", "2", "3")
+        self.allowed_http_versions = ("auto", "1", "1.1", "2", "3", "2-prior-knowledge")
 
         assert isinstance(base_url, (str, type(None))), "base_url must be string"
         assert isinstance(read_buffer_size, int), "read_buffer_size must be int"
         assert isinstance(persist_cookies, bool), "persist_cookies must be bool"
         assert isinstance(http_version, str), "http_version must be string"
         assert http_version in self.allowed_http_versions, (
-            "http_version must be one of 'auto', '1', '1.1', '2', '3'"
+            "http_version must be one of 'auto', '1', '1.1', '2', '3', '2-prior-knowledge'"
         )
         _check_tls_version("tls_version", tls_version)
         _check_tls_version("tls_version_max", tls_version_max)
@@ -488,7 +488,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -700,7 +701,7 @@ class Client:
 
         if http_version is not None:
             assert http_version in self.__allowed_http_versions_set, (
-                "http_version must be one of 'auto', '1', '1.1', '2', '3'"
+                "http_version must be one of 'auto', '1', '1.1', '2', '3', '2-prior-knowledge'"
             )
 
         if tls_version is None:
@@ -816,7 +817,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -974,7 +976,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -1145,7 +1148,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -1357,7 +1361,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -1569,7 +1574,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -1758,7 +1764,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
@@ -1916,7 +1923,8 @@ class Client:
         ) = None,
         headers: dict[str | bytes, str | bytes | None] | None = None,
         cookies: dict[str, str] | None = None,
-        http_version: Literal["auto", "1", "1.1", "2", "3"] | None = None,
+        http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"]
+        | None = None,
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,

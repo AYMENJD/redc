@@ -43,3 +43,7 @@ async with Client(unix_socket="/var/run/docker.sock") as client:
 ## What may be requested
 
 A request can use `http`, `https`, or `file`. A redirect can use `http` or `https` only. Anything else is rejected.
+
+## HTTP/2 prior knowledge
+
+Set `http_version="2-prior-knowledge"` to start cleartext HTTP/2 without an HTTP/1.1 upgrade. For HTTPS, libcurl 8.10.0 and later offer HTTP/2 only in ALPN. Use a dedicated client when all requests to an origin must use this mode, since libcurl can prefer a connection already in the pool.

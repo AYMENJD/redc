@@ -20,7 +20,7 @@ static long get_http_version_bit(const char *version) {
     case '3':
       return CURL_HTTP_VERSION_3;
     case '2':
-      return CURL_HTTP_VERSION_2_0;
+      return version[1] == '\0' ? CURL_HTTP_VERSION_2_0 : CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE;
     case '1':
       if (version[1] == '.' && version[2] == '1') {
         return CURL_HTTP_VERSION_1_1;
@@ -1049,7 +1049,12 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 
     curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, method);
-    curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, get_http_version_bit(http_version));
+    const long http_version_bit = get_http_version_bit(http_version);
+    const CURLcode http_version_error = curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, http_version_bit);
+
+    if (http_version_error && http_version_bit == CURL_HTTP_VERSION_2_PRIOR_KNOWLEDGE) {
+      throw std::invalid_argument(curl_easy_strerror(http_version_error));
+    }
 
     long ssl_bits = ssl_version_bits(ssl_version, ssl_version_max);
     if (ssl_bits != 0) {
