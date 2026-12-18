@@ -78,6 +78,7 @@ class Client:
         *,
         ca_bundle: str | PathLike[str] | bytes | None = None,
         pinned_public_key: str | None = None,
+        require_ocsp_staple: bool = False,
     ) -> None:
         """
         Initialize the RedC client
@@ -298,6 +299,7 @@ class Client:
         self.__websockets: set[WebSocket] | None = None
         self.__websocket_closing = False
         self.__websocket_pinned_key = pinned_public_key
+        self.__websocket_require_ocsp = require_ocsp_staple
         self.__threaded = backend == "threaded"
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
@@ -325,6 +327,9 @@ class Client:
                 )
 
             self.__redc_ext.set_pinned_public_key(pinned_public_key)
+
+        if require_ocsp_staple:
+            self.__redc_ext.require_ocsp_staple()
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
@@ -2133,6 +2138,7 @@ class Client:
             max_message_bytes,
             ca_bundle=None if cert else self.__ca_bundle_pem,
             pinned_public_key=self.__websocket_pinned_key,
+            require_ocsp_staple=self.__websocket_require_ocsp,
         )
 
         if self.__websockets is None:

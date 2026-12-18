@@ -62,3 +62,5 @@ The names are `X25519`, `P-256`, `P-384`, `P-521` and `X25519MLKEM768`. They are
 `Client(ca_bundle=pem_bytes)` loads trusted server CA certificates from PEM bytes. Pass a string or path object to load them from a file. An explicit per-request `cert` file overrides the client default for that request.
 
 `Client(pinned_public_key="sha256//…")` pins the server's SubjectPublicKeyInfo using a base64-encoded SHA-256 hash. Libcurl also accepts a public key file. Normal certificate and hostname checks still apply with the default `verify=True`.
+
+`Client(require_ocsp_staple=True)` requires a valid stapled OCSP response during TLS certificate verification on supporting libcurl TLS backends. It leaves CA and hostname verification enabled. The option is intended for servers configured to staple OCSP responses.

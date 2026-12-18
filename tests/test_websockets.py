@@ -112,3 +112,20 @@ async def test_websocket_rejects_wrong_public_key_pin(tls_server, tls_cert, back
         with pytest.raises(RuntimeError, match="(?i)(pinned|public key)"):
             async with client.websocket(tls_server.replace("https://", "wss://", 1)):
                 pytest.fail("The WebSocket must reject a mismatched pin")
+
+
+async def test_websocket_requires_ocsp_staple(tls_server, tls_cert, backend):
+    async with Client(
+        backend="asyncio" if backend == "async" else backend,
+        ca_bundle=Path(tls_cert).read_bytes(),
+        require_ocsp_staple=True,
+    ) as client:
+        url = tls_server.replace("https://", "wss://", 1)
+
+        with pytest.raises(RuntimeError, match="OCSP"):
+            async with client.websocket(url):
+                pytest.fail("The WebSocket must reject a missing OCSP staple")
+
+        with pytest.raises(ValueError, match="verification"):
+            async with client.websocket(url, verify=False):
+                pytest.fail("OCSP requires certificate verification")

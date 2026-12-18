@@ -230,6 +230,10 @@ void RedC::set_pinned_public_key(const string &key) {
   pinned_public_key_ = key;
 }
 
+void RedC::require_ocsp_staple() {
+  require_ocsp_staple_ = true;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1165,6 +1169,18 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       }
     }
 
+    if (require_ocsp_staple_) {
+      if (!verify) {
+        throw std::invalid_argument("require_ocsp_staple needs certificate verification");
+      }
+
+      CURLcode error = curl_easy_setopt(easy, CURLOPT_SSL_VERIFYSTATUS, 1L);
+
+      if (error) {
+        throw std::invalid_argument(curl_easy_strerror(error));
+      }
+    }
+
     if (!verify) {
       curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
       curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
@@ -2012,6 +2028,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_ca_bundle", &RedC::set_ca_bundle)
 
       .def("set_pinned_public_key", &RedC::set_pinned_public_key)
+
+      .def("require_ocsp_staple", &RedC::require_ocsp_staple)
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
       .def("resume_stream", &RedC::resume_stream, arg("future"))

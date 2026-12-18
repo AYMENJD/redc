@@ -22,6 +22,7 @@ class WebSocket:
         max_message_bytes: int,
         ca_bundle: bytes | None = None,
         pinned_public_key: str | None = None,
+        require_ocsp_staple: bool = False,
     ):
         native = getattr(redc_ext, "_WebSocketHandle", None)
 
@@ -30,6 +31,9 @@ class WebSocket:
 
         if max_message_bytes < 1:
             raise ValueError("max_message_bytes must be positive")
+
+        if require_ocsp_staple and not verify:
+            raise ValueError("require_ocsp_staple needs certificate verification")
 
         total, connect = timeout
 
@@ -50,6 +54,7 @@ class WebSocket:
             int(connect * 1000),
             ca_bundle,
             pinned_public_key or "",
+            require_ocsp_staple,
         )
         self._loop = asyncio.get_running_loop()
         self._limit = max_message_bytes

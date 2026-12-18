@@ -233,6 +233,8 @@ class RedC {
 
   void set_pinned_public_key(const string &key);
 
+  void require_ocsp_staple();
+
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
@@ -294,6 +296,8 @@ class RedC {
   string ca_bundle_pem_;
 
   string pinned_public_key_;
+
+  bool require_ocsp_staple_{false};
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;

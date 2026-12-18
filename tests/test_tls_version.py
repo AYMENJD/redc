@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from redc import Client
+from redc.exceptions import SslInvalidcertstatusError
 
 
 def test_tls_version_rejects_unknown():
@@ -60,3 +61,15 @@ async def test_pinned_public_key(tls_server, tls_cert, backend):
             http_version="1.1",
         ) as client:
             assert (await client.get(tls_server)).curl_code == expected
+
+
+async def test_required_ocsp_rejects_missing_staple(tls_server, tls_cert, backend):
+    async with Client(
+        backend="asyncio" if backend == "async" else backend,
+        cert=tls_cert,
+        http_version="1.1",
+        require_ocsp_staple=True,
+        raise_for_status=True,
+    ) as client:
+        with pytest.raises(SslInvalidcertstatusError, match="OCSP"):
+            await client.get(tls_server)
