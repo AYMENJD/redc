@@ -25,9 +25,9 @@ async with Client(
 | `backend` | `"asyncio"` | `"threaded"` runs the network work on a background thread. |
 | `raise_for_status` | `False` | When `True`, a bad status raises before you see the response. |
 
-Connection limits, if you need them: 1024 connections in total, 64 to one host, 2048 kept idle. The pool of workers starts at 16 and grows to 512. Leave these alone unless you have a reason.
+The connection limits are 1024 total, 64 per host, and 2048 idle. If many HTTP/1.1 requests to one host spend time in `response.queue_time`, benchmark a higher `max_host_connections` for that workload. A higher limit lets the client open more sockets. The easy handle pool starts with 16 handles and retains up to 512.
 
-`read_buffer_size` is how much of a response is read at once. The default is 16 KiB. It must be greater than 1024. Large bodies download with fewer system calls at 64 KiB or more, at the cost of one buffer of that size per reusable request handle.
+`read_buffer_size` is the receive buffer size requested from libcurl. The default is 16 KiB and the value must be greater than 1024. Benchmark a larger buffer if you frequently download large bodies. Libcurl 8.7 and later share one transfer buffer across the connections in a client.
 
 ## Per request
 
@@ -37,4 +37,4 @@ An empty string is a real override. `interface=""` does not pick a local address
 
 ## asyncio or threaded
 
-`"asyncio"` is the default. `"threaded"` moves the network work onto a background thread. Use it when your event loop cannot watch RedC’s sockets. The methods you call are the same.
+`"asyncio"` is the default and uses the event loop's socket readiness callbacks. On Windows, the default `ProactorEventLoop` requires `Client(backend="threaded")`. A Windows selector loop supports either backend. `"threaded"` moves the network work onto a background thread and uses the same request API.
