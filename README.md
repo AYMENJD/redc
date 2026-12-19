@@ -14,15 +14,17 @@ Async HTTP client for Python with **native libcurl** performance.
 
 </div>
 
-#
+## Features
 
-### Features
+- **HTTP/1.1, HTTP/2 & HTTP/3 powered by libcurl**
+- **Asyncio and threaded backends with connection pooling**
+- **Async uploads and downloads**
+- **WebSockets and server-sent events (SSE)**
+- **JSON, multipart, cookies, and authentication**
+- **TLS verification with [trustifi](https://github.com/AYMENJD/trustifi), custom CAs, and public-key pinning**
+- **Proxies, DNS over HTTPS, and Unix sockets**
 
-- **Protocols**: Supports **HTTP/1.1**, **HTTP/2**, and **HTTP/3**
-- **curl-powered**: Built on top of **libcurl** for **performance and reliability**
-- **Streaming**: Efficient handling of large responses
-- **Proxying**: Simple and flexible proxy configuration
-- **Google CA Trust**: Uses [**trustifi**](https://github.com/AYMENJD/trustifi) as the default TLS trust store
+See [examples](examples/README.md) and [documentation](https://red-c.pages.dev) for usage.
 
 ## Installation
 
