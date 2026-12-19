@@ -42,7 +42,12 @@ Each has a `_us` form in microseconds (`first_byte_time_us`, `elapsed_us`). The 
 
 A body kept in memory is capped at 16 MiB. Past that, use a [stream callback](streaming.md). The callback receives the bytes. `content` is then empty. An oversized body aborts the transfer. `raise_for_status()` then raises `FilesizeExceededError`.
 
-Set `Client(collect_connection_info=True)` to inspect additional libcurl data on a successful request. `response.connection_info` reports the number of new connections made during the transfer, the final connection ID, and libcurl queue time in microseconds. Connection IDs and queue time require libcurl 8.2.0 and 8.6.0 respectively.
+Every response includes `new_connections`, `connection_id`, and `queue_time_us`. `new_connections` counts successful new connections made during the transfer; `0` can indicate connection reuse. `connection_id` identifies the final connection within the client's pool, or is `-1` when unavailable. IDs from different clients cannot be compared. `queue_time_us` reports libcurl's time waiting for a connection, with `queue_time` giving the same value in seconds. When libcurl has no connection count or queue time to report, those values are `0`. These fields are available on failed transfers too, when libcurl supplies them.
+
+```python
+response = await client.get(url)
+print(response.new_connections, response.connection_id, response.queue_time_us)
+```
 
 `response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Python decoding errors are surfaced to the caller.
 

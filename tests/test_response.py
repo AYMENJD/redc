@@ -125,3 +125,12 @@ async def test_reason(client):
 
     assert r.status_code == 200
     assert r.reason == "OK"
+
+
+async def test_queue_time(client):
+    response = await client.get("/get")
+
+    assert isinstance(response.queue_time, float)
+    assert isinstance(response.queue_time_us, int)
+    assert response.queue_time == response.queue_time_us / 1_000_000
+    assert response.queue_time_us >= 0

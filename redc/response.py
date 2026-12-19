@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from email.message import Message
 from functools import cached_property, lru_cache
 from typing import Any
@@ -9,15 +8,6 @@ from .codes import HTTPStatus
 from .exceptions import HTTPError, exception_from_code
 from .redc_ext import _charset_fast
 from .utils import Headers, History, json_loads, parse_link_header
-
-
-@dataclass(frozen=True)
-class ConnectionInfo:
-    """Libcurl connection diagnostics for a completed transfer."""
-
-    new_connections: int
-    connection_id: int | None
-    queue_time_us: int | None
 
 
 @lru_cache(maxsize=128)
@@ -57,7 +47,9 @@ class Response:
     curl_code: int
     curl_error_message: str
 
-    connection_info: ConnectionInfo | None = None
+    new_connections: int
+    connection_id: int
+    queue_time_us: int
 
     def __init__(
         self,
@@ -88,6 +80,9 @@ class Response:
         status_http_version: str = "",
         status_code_from_headers: int = 0,
         trailer_bytes: bytes = b"",
+        new_connections: int = 0,
+        connection_id: int = -1,
+        queue_time: int = 0,
         raise_for_status: bool = False,
     ):
         """Represents an HTTP response of RedC"""
@@ -143,6 +138,13 @@ class Response:
         self.local_port = local_port
         """Local port used for this connection"""
 
+        self.new_connections = new_connections
+        """Number of successful new connections made during the transfer"""
+        self.connection_id = connection_id
+        """Final connection ID within the client, or -1 when unavailable"""
+        self.queue_time_us = queue_time
+        """Time spent queued for a connection, in microseconds"""
+
         self.redirect_count = redirect_count
         """Number of redirects followed"""
 
@@ -187,6 +189,12 @@ class Response:
 
         if raise_for_status:
             self.raise_for_status()
+
+    @property
+    def queue_time(self) -> float:
+        """Time spent queued for a connection, in seconds"""
+
+        return self.queue_time_us / 1_000_000
 
     @property
     def dns_time(self) -> float:
@@ -412,20 +420,3 @@ class Response:
         cls, result: tuple[Any, ...], *, raise_for_status: bool = False
     ) -> Response:
         return cls(*result, raise_for_status=raise_for_status)
-
-    @classmethod
-    def _from_result_with_connection_info(
-        cls, result: tuple[Any, ...], *, raise_for_status: bool
-    ) -> Response:
-        if len(result) != 28:
-            return cls.from_result(result, raise_for_status=raise_for_status)
-
-        new_connections, connection_id, queue_time = result[-1]
-        response = cls.from_result(result[:-1], raise_for_status=raise_for_status)
-        response.connection_info = ConnectionInfo(
-            new_connections,
-            None if connection_id < 0 else connection_id,
-            None if queue_time < 0 else queue_time,
-        )
-
-        return response

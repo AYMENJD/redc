@@ -83,7 +83,6 @@ class Client:
         dns_servers: str | None = None,
         happy_eyeballs_delay_ms: int | None = None,
         netrc_file: str | PathLike[str] | None = None,
-        collect_connection_info: bool = False,
     ) -> None:
         """
         Initialize the RedC client
@@ -379,12 +378,6 @@ class Client:
                 raise ValueError("netrc_file must be a nonempty path")
 
             self.__redc_ext.set_netrc(path)
-
-        if collect_connection_info:
-            self.__redc_ext.enable_connection_info()
-            self.__response_factory = Response._from_result_with_connection_info
-        else:
-            self.__response_factory = Response.from_result
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
@@ -923,7 +916,7 @@ class Client:
             self.__redc_ext.cancel(future)
             raise
 
-        return self.__response_factory(result, raise_for_status=self.raise_for_status)
+        return Response(*result, raise_for_status=self.raise_for_status)
 
     async def get(
         self,

@@ -181,12 +181,6 @@ struct WorkerCommand {
   bool resume{false};
 };
 
-struct ConnectionInfo {
-  long new_connections{0};
-  curl_off_t connection_id{-1};
-  curl_off_t queue_time{-1};
-};
-
 struct Result {
   std::unique_ptr<Request> request;
   CURLcode curl_code;
@@ -210,9 +204,11 @@ struct Result {
   curl_off_t upload_size;
   curl_off_t upload_speed;
   curl_off_t elapsed;
+  long new_connections;
+  curl_off_t connection_id;
+  curl_off_t queue_time;
   // Cancellation hands Python references back to the loop for destruction.
   py_object cancelled_future{};
-  std::unique_ptr<ConnectionInfo> connection_info{};
 };
 
 struct SocketChange {
@@ -249,8 +245,6 @@ class RedC {
   void set_happy_eyeballs_delay(long milliseconds);
 
   void set_netrc(const string &path);
-
-  void enable_connection_info();
 
   py_list get_cookies(bool netscape);
   void clear_cookies();
@@ -324,7 +318,6 @@ class RedC {
 
   string netrc_file_;
 
-  bool collect_connection_info_{false};
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;
   bool session_enabled_;

@@ -36,7 +36,6 @@ async def test_async_stream_headers_backpressure_and_trailers(backend, finish_ea
         async with Client(
             backend="asyncio" if backend == "async" else backend,
             http_version="1.1",
-            collect_connection_info=True,
         ) as client:
             async with client.stream(
                 "GET",
@@ -57,7 +56,9 @@ async def test_async_stream_headers_backpressure_and_trailers(backend, finish_ea
                     assert b"".join([piece async for piece in iterator]) == body
                     assert response.trailers == {"x-end": "done"}
                     assert response.completed_response is not None
-                    assert response.completed_response.connection_info is not None
+                    assert response.completed_response.new_connections == 1
+                    assert response.completed_response.connection_id >= 0
+                    assert response.completed_response.queue_time_us >= 0
 
             release_body.set()
 
