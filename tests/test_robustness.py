@@ -84,8 +84,14 @@ async def test_asyncio_epoll_reader(monkeypatch, reject_epoll):
 
     async for url in serve(payload):
         async with Client() as client:
-            response = await client.get(url)
-            assert response.content == b"ok"
+            serial = await client.get(url)
+
+            assert serial.content == b"ok"
+            assert not epoll_fds
+
+            first, second = await asyncio.gather(client.get(url), client.get(url))
+
+            assert first.content == second.content == b"ok"
 
     assert len(epoll_fds) == 1
     assert removed_fds == ([] if reject_epoll else epoll_fds)

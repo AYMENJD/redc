@@ -757,7 +757,14 @@ void RedC::run_socket_action(curl_socket_t s, int ev_bitmask) {
   int running_handles;
   curl_multi_socket_action(multi_handle_, s, ev_bitmask, &running_handles);
 
-  run_socket_action_cleanup();
+  apply_socket_changes();
+
+  process_completed_transfers();
+
+  for (auto &result : completed_batch_) {
+    complete_request_future(result);
+  }
+  completed_batch_.clear();
 }
 
 void RedC::run_socket_action_cleanup() {
@@ -1465,12 +1472,13 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
 #ifdef __linux__
     if (!threaded_mode_) {
-      // HTTP/1.x repeatedly registers reused sockets. Keep the ordinary asyncio
-      // selector for connections requested as HTTP/2 or HTTP/3 over TLS.
-      req->poll_sockets = http_version_bit == CURL_HTTP_VERSION_1_0 ||
-                          http_version_bit == CURL_HTTP_VERSION_1_1 ||
-                          ((http_version_bit == CURL_HTTP_VERSION_3 || http_version_bit == CURL_HTTP_VERSION_NONE) &&
-                           std::strncmp(url, "http://", 7) == 0);
+      // Batch HTTP/1.x when requests overlap. Use the loop's selector directly
+      // for serial transfers and connections requested as HTTP/2 or HTTP/3 over TLS.
+      req->poll_sockets = !active_requests_.empty() &&
+                          (http_version_bit == CURL_HTTP_VERSION_1_0 ||
+                           http_version_bit == CURL_HTTP_VERSION_1_1 ||
+                           ((http_version_bit == CURL_HTTP_VERSION_3 || http_version_bit == CURL_HTTP_VERSION_NONE) &&
+                            std::strncmp(url, "http://", 7) == 0));
 
       if (req->poll_sockets && !socket_poller_started_) {
         start_socket_poller();
