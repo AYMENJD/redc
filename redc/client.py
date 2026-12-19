@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from types import TracebackType
 from typing import Any, BinaryIO, Callable, Literal, overload
 
@@ -13,6 +13,7 @@ import redc
 from .callbacks import ProgressCallback, StreamCallback
 from .redc_ext import RedC
 from .response import Response
+from .sse import ServerSentEvent, _parse_events
 from .streaming import StreamResponse, _StreamTransfer
 from .upload import AsyncBody, _SizedUploadTransfer, _UploadTransfer
 from .utils import Headers, json_dumps, parse_base_url
@@ -367,6 +368,53 @@ class Client:
         """Clears all cookies from the current session"""
 
         return self.__redc_ext.clear_cookies()
+
+    @asynccontextmanager
+    async def sse(
+        self,
+        url: str,
+        *,
+        method: str = "GET",
+        headers: dict[str | bytes, str | bytes | None] | None = None,
+        read_timeout: float | None = None,
+        max_event_bytes: int = 1 << 20,
+        **kwargs: Any,
+    ) -> AsyncIterator[AsyncIterator[ServerSentEvent]]:
+        """Consume a server-sent event stream over HTTP."""
+
+        if read_timeout is not None and read_timeout <= 0:
+            raise ValueError("read_timeout must be positive")
+
+        if not isinstance(max_event_bytes, int) or max_event_bytes <= 0:
+            raise ValueError("max_event_bytes must be a positive integer")
+
+        request_headers: dict[str | bytes, str | bytes | None] = {
+            "Accept": "text/event-stream"
+        }
+
+        if headers is not None:
+            request_headers.update(headers)
+
+        kwargs.setdefault("timeout", (None, self.__timeout[1] or self.__timeout[0]))
+
+        async with self.stream(
+            method, url, headers=request_headers, **kwargs
+        ) as response:
+            response.raise_for_status()
+            content_type = response.headers.get("content-type", "")
+
+            if (
+                response.status_code != 204
+                and content_type.split(";", 1)[0].strip().lower() != "text/event-stream"
+            ):
+                raise ValueError("Expected a text/event-stream response")
+
+            events = _parse_events(response.iter_bytes(), max_event_bytes, read_timeout)
+
+            try:
+                yield events
+            finally:
+                await events.aclose()
 
     @asynccontextmanager
     async def stream(

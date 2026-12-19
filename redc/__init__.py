@@ -5,6 +5,7 @@ from .client import Client
 from .codes import HTTPStatus
 from .redc_ext_url import CurlURL
 from .response import Response
+from .sse import ServerSentEvent
 from .streaming import StreamResponse
 from .upload import AsyncBody
 
@@ -19,6 +20,7 @@ __all__ = [
     "Response",
     "StreamResponse",
     "AsyncBody",
+    "ServerSentEvent",
     "CURL_VERSION",
     "__version__",
     "__copyright__",

@@ -56,3 +56,13 @@ response = await client.put(url, data=AsyncBody(produce_chunks()))
 ```
 
 The producer yields bytes and runs on the calling event loop with bounded buffering. Pass `length=` when the exact size is known. An unknown-size upload uses chunked transfer encoding over HTTP/1.1. The body is one-shot. A redirect or authentication retry that requires libcurl to rewind the body can fail with a rewind error.
+
+## Server-sent events
+
+```python
+async with client.sse(url, read_timeout=60) as events:
+    async for event in events:
+        print(event.event, event.id, event.data)
+```
+
+The client checks the response media type and parses UTF-8 events. `event.json()` parses JSON data when applicable. `read_timeout` measures time waiting for body bytes, so heartbeat comments also keep the stream alive. The default SSE request has no total deadline. Each context opens one connection, with reconnection left to the caller.
