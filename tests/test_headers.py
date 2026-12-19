@@ -1,3 +1,6 @@
+from redc import Client
+
+
 async def test_headers(client):
     r = await client.get(
         "/response-headers?city=Jeddah",
@@ -50,6 +53,34 @@ async def test_user_agent_override(client):
     r = await client.get("/user-agent", headers=headers)
 
     assert r.json()["user-agent"] == "test-redc/0.0.0"
+
+
+async def test_cached_default_headers_allow_overrides_and_mutation(server_url, backend):
+    headers = {f"X-Redc-Padding-{i}": "value" for i in range(32)}
+    headers["X-Redc-Default"] = "original"
+
+    async with Client(
+        base_url=server_url,
+        headers=headers,
+        backend="threaded" if backend == "threaded" else "asyncio",
+        pool_min_size=1,
+        pool_max_size=1,
+    ) as client:
+        response = await client.get("/headers")
+        assert response.json()["headers"]["X-Redc-Default"] == "original"
+
+        response = await client.get("/headers", headers={"X-Redc-Default": "override"})
+        assert response.json()["headers"]["X-Redc-Default"] == "override"
+
+        response = await client.get("/headers")
+        assert response.json()["headers"]["X-Redc-Default"] == "original"
+
+        defaults = client.default_headers
+        assert defaults.pop("X-Redc-Default") == "original"
+        defaults["X-Redc-Default"] = "updated"
+
+        response = await client.get("/headers")
+        assert response.json()["headers"]["X-Redc-Default"] == "updated"
 
 
 async def test_default_header_mutations_reach_subsequent_requests(client):

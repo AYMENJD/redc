@@ -305,6 +305,13 @@ class Client:
         self.__websocket_pinned_key = pinned_public_key
         self.__websocket_require_ocsp = require_ocsp_staple
         self.__threaded = backend == "threaded"
+
+        if "user-agent" not in self.__default_headers:
+            self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
+
+        self.__default_headers_list: list[str] | None = None
+        self.__default_headers_list = self.__build_headers(None)
+
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
             persist_cookies=persist_cookies,
@@ -315,6 +322,11 @@ class Client:
             pool_min_size=pool_min_size,
             pool_max_size=pool_max_size,
             threaded=self.__threaded,
+            default_headers=(
+                self.__default_headers_list
+                if len(self.__default_headers_list) >= 32
+                else None
+            ),
         )
 
         if isinstance(ca_bundle, bytes):
@@ -378,11 +390,6 @@ class Client:
                 raise ValueError("netrc_file must be a nonempty path")
 
             self.__redc_ext.set_netrc(path)
-
-        if "user-agent" not in self.__default_headers:
-            self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
-        self.__default_headers_list: list[str] | None = None
-        self.__default_headers_list = self.__build_headers(None)
 
     async def __aenter__(self) -> Client:
         return self

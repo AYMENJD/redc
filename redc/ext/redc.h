@@ -224,7 +224,7 @@ class RedC {
  public:
   RedC(const long &read_buffer_size, const bool &persist_cookies, const long &max_total_connections,
        const long &max_host_connections, const long &max_idle_connections, const long &max_concurrent_streams,
-       const long &pool_min_size, const long &pool_max_size, const bool &threaded);
+       const long &pool_min_size, const long &pool_max_size, const bool &threaded, const py_object &default_headers);
   ~RedC();
 
   bool is_running();
@@ -344,6 +344,8 @@ class RedC {
   py_object timer_event_callback_;
   py_object drain_callback_;
 
+  py_object default_header_lines_;
+  CurlSlist default_request_headers_;
   CURLM *multi_handle_{nullptr};
   CURLSH *share_handle_{nullptr};
 

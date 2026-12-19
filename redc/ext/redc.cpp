@@ -124,10 +124,12 @@ static const char *get_http_version_from_bit(long version) {
 
 RedC::RedC(const long &read_buffer_size, const bool &persist_cookies, const long &max_total_connections,
            const long &max_host_connections, const long &max_idle_connections, const long &max_concurrent_streams,
-           const long &pool_min_size, const long &pool_max_size, const bool &threaded)
+           const long &pool_min_size, const long &pool_max_size, const bool &threaded, const py_object &default_headers)
     : alive_(std::make_shared<std::atomic<bool>>(true))
     , session_enabled_(persist_cookies)
     , threaded_mode_(threaded)
+    , default_header_lines_(default_headers)
+    , default_request_headers_(RequestBuilder::build_headers(default_headers))
     , handle_pool_(pool_max_size)
     , queue_(pool_max_size)
     , result_queue_(64) {
@@ -1317,7 +1319,12 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_DEBUGDATA, req.get());
     }
 
-    RequestBuilder::set_headers(easy, headers, req->request_headers);
+    if (default_request_headers_.slist && headers.is(default_header_lines_)) {
+      curl_easy_setopt(easy, CURLOPT_HTTPHEADER, default_request_headers_.slist);
+    } else {
+      RequestBuilder::set_headers(easy, headers, req->request_headers);
+    }
+
     RequestBuilder::set_payload(easy, req.get(), raw_data, data, files);
 
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, req.get());
@@ -2041,6 +2048,7 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
   Py_VISIT(me->loop_remove_writer_.ptr());
   Py_VISIT(me->loop_call_later_.ptr());
   Py_VISIT(me->headers_cls_.ptr());
+  Py_VISIT(me->default_header_lines_.ptr());
 
   for (auto &entry : me->active_requests_) {
     int ret = visit_request(entry.second.get(), visit, arg);
@@ -2100,6 +2108,8 @@ int redc_tp_clear(PyObject *self) {
     release_req(result.request.get());
   }
 
+  drop.push_back(std::move(c->default_header_lines_));
+
   (void)drop;
   return 0;
 }
@@ -2145,10 +2155,10 @@ NB_MODULE(redc_ext, m) {
 
   nb::class_<RedC>(m, "RedC", nb::type_slots(slots))
       .def(nb::init<const long &, const bool &, const long &, const long &, const long &, const long &, const long &,
-                    const long &, const bool &>(),
+                    const long &, const bool &, const py_object &>(),
            arg("read_buffer_size"), arg("persist_cookies"), arg("max_total_connections"), arg("max_host_connections"),
            arg("max_idle_connections"), arg("max_concurrent_streams"), arg("pool_min_size"), arg("pool_max_size"),
-           arg("threaded"))
+           arg("threaded"), arg("default_headers") = nb::none())
       .def("set_ca_bundle", &RedC::set_ca_bundle)
 
       .def("set_pinned_public_key", &RedC::set_pinned_public_key)

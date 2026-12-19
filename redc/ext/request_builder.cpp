@@ -1,20 +1,36 @@
 #include "request_builder.h"
 #include "utils/py_utils.h"
 #include <algorithm>
+#include <new>
 #include <stdexcept>
 
 namespace nb = nanobind;
+
+CurlSlist RequestBuilder::build_headers(const py_object &headers) {
+  CurlSlist list;
+  if (headers.is_none()) {
+    return list;
+  }
+
+  for (auto handle : headers) {
+    string header = get_as_string(handle);
+    auto *appended = curl_slist_append(list.slist, header.c_str());
+    if (!appended) {
+      throw std::bad_alloc();
+    }
+
+    list.slist = appended;
+  }
+
+  return list;
+}
 
 void RequestBuilder::set_headers(CURL *easy, const py_object &headers, CurlSlist &curl_slist) {
   if (headers.is_none()) {
     return;
   }
 
-  for (auto handle : headers) {
-    string h = get_as_string(handle);
-    curl_slist.slist = curl_slist_append(curl_slist.slist, h.c_str());
-  }
-
+  curl_slist = build_headers(headers);
   curl_easy_setopt(easy, CURLOPT_HTTPHEADER, curl_slist.slist);
 }
 

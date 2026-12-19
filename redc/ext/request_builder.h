@@ -7,6 +7,8 @@
 
 class RequestBuilder {
  public:
+  static CurlSlist build_headers(const py_object &headers);
+
   static void set_headers(CURL *easy, const py_object &headers, CurlSlist &curl_slist);
 
   static void set_cookies(CURL *easy, const py_object &cookies);
