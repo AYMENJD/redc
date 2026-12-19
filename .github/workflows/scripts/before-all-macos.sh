@@ -93,17 +93,19 @@ cmake -S ../build/cmake -B . -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF -D
 sudo cmake --build . --config Release --target install -j"$JOBS"
 cd ../.. && rm -rf zstd
 
-# zlib from source
-wget -O zlib.tar.gz https://github.com/madler/zlib/archive/refs/tags/v$ZLIB_VERSION.tar.gz
-tar -xzvf zlib.tar.gz
-rm zlib.tar.gz
-mv zlib-$ZLIB_VERSION zlib
+# Build zlib-ng in a private prefix with hidden symbols for linking into libcurl.
+ZLIB_NG_PREFIX=$(mktemp -d)
+wget -O zlib-ng.tar.gz "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/$ZLIB_NG_VERSION.tar.gz"
+mkdir zlib-ng
+tar -xzf zlib-ng.tar.gz --strip-components=1 -C zlib-ng
+rm zlib-ng.tar.gz
 
-cd zlib/
-./configure --prefix=/usr/local
-make -j"$JOBS"
-sudo make install
-cd .. && rm -rf zlib
+cmake -S zlib-ng -B zlib-ng/build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$ZLIB_NG_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_VISIBILITY_PRESET=hidden \
+  -DBUILD_SHARED_LIBS=OFF -DZLIB_COMPAT=ON -DBUILD_TESTING=OFF
+cmake --build zlib-ng/build --target install -j"$JOBS"
+rm -rf zlib-ng
 
 # aws-lc from source
 wget -O aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
@@ -169,7 +171,8 @@ rm curl.tar.gz
 mv curl-$CURL_VERSION curl
 
 cd curl
-./configure \
+CPPFLAGS="-I$ZLIB_NG_PREFIX/include $CPPFLAGS" \
+LDFLAGS="-L$ZLIB_NG_PREFIX/lib $LDFLAGS" ./configure \
   --enable-shared \
   --disable-static \
   --enable-optimize \
@@ -189,7 +192,7 @@ cd curl
   --with-nghttp3 \
   --with-brotli \
   --with-zstd \
-  --with-zlib \
+  --with-zlib="$ZLIB_NG_PREFIX" \
   --enable-http \
   --enable-websockets \
   --enable-ares \
@@ -220,6 +223,6 @@ cd curl
 
 make -j"$JOBS"
 sudo make install
-curl --version
+/usr/local/bin/curl --version | grep -F '.zlib-ng'
 cd ..
-rm -rf curl
+rm -rf curl "$ZLIB_NG_PREFIX"

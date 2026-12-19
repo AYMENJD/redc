@@ -41,17 +41,17 @@ cmake -S ../build/cmake -B . -A x64 -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS
 cmake --build . --config Release --target install -j
 cd ../.. && rm -rf zstd
 
-echo "Building zlib..."
-curl -L -o zlib.tar.gz https://github.com/madler/zlib/archive/refs/tags/v$ZLIB_VERSION.tar.gz
-/c/Windows/System32/tar.exe -xf zlib.tar.gz
-rm zlib.tar.gz
-mv zlib-$ZLIB_VERSION zlib
+echo "Building zlib-ng..."
+curl -fL -o zlib-ng.tar.gz "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/$ZLIB_NG_VERSION.tar.gz"
+mkdir zlib-ng
+/c/Windows/System32/tar.exe -xf zlib-ng.tar.gz --strip-components=1 -C zlib-ng
+rm zlib-ng.tar.gz
 
-cd zlib/
-mkdir build && cd build
-cmake -A x64 -DCMAKE_BUILD_TYPE=Release ..
-cmake --build . --config Release --target install -j
-cd ../.. && rm -rf zlib
+cmake -S zlib-ng -B zlib-ng/build -A x64 -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=C:/deps -DCMAKE_INSTALL_LIBDIR=lib \
+    -DBUILD_SHARED_LIBS=OFF -DZLIB_COMPAT=ON -DBUILD_TESTING=OFF
+cmake --build zlib-ng/build --config Release --target install -j
+rm -rf zlib-ng
 
 echo "Building aws-lc..."
 curl -L -o aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
@@ -126,6 +126,8 @@ cmake .. \
     -DCURL_BROTLI=ON \
     -DCURL_ZSTD=ON \
     -DCURL_ZLIB=ON \
+    -DZLIB_INCLUDE_DIR=C:/deps/include \
+    -DZLIB_LIBRARY=C:/deps/lib/zlibstatic.lib \
     -DCURL_USE_LIBPSL=OFF \
     -DENABLE_WEBSOCKETS=ON \
     -DENABLE_ARES=ON \
@@ -147,6 +149,7 @@ cmake .. \
     -DCURL_DISABLE_GOPHER=ON \
     -DCURL_DISABLE_MQTT=ON
 cmake --build . --target install --config Release -j
+/c/deps/bin/curl.exe --version | grep -F '.zlib-ng'
 cd ../.. && rm -rf curl
 
 ls /c/deps/bin/

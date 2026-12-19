@@ -104,7 +104,7 @@ rm zlib-ng.tar.gz
 cmake -S zlib-ng -B zlib-ng/build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$ZLIB_NG_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
-  -DZLIB_COMPAT=ON -DZLIB_ENABLE_TESTS=OFF
+  -DZLIB_COMPAT=ON -DBUILD_TESTING=OFF
 cmake --build zlib-ng/build --target install -j"$JOBS"
 rm -rf zlib-ng
 
@@ -238,6 +238,6 @@ LDFLAGS="$LDFLAGS -Wl,--exclude-libs,libz.a" ./configure \
 make -j"$JOBS"
 make install
 ldconfig
-curl --version
+/usr/local/bin/curl --version | grep -F '.zlib-ng'
 cd ..
 rm -rf curl "$ZLIB_NG_PREFIX"
