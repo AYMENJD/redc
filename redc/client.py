@@ -14,6 +14,7 @@ from .callbacks import ProgressCallback, StreamCallback
 from .redc_ext import RedC
 from .response import Response
 from .streaming import StreamResponse, _StreamTransfer
+from .upload import AsyncBody, _SizedUploadTransfer, _UploadTransfer
 from .utils import Headers, json_dumps, parse_base_url
 
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
@@ -422,6 +423,7 @@ class Client:
             | str
             | bytes
             | BinaryIO
+            | AsyncBody
             | None
         ) = None,
         files: (
@@ -583,6 +585,58 @@ class Client:
         Returns:
             :class:`redc.Response`
         """
+
+        if data is not None and isinstance(data, AsyncBody):
+            if files is not None or json is not None or method in ("HEAD", "OPTIONS"):
+                raise ValueError("AsyncBody requires a direct request body")
+
+            if data.length == 0:
+                empty = _UploadTransfer(data)
+                await empty.produce(lambda: None)
+
+                if empty.error is not None:
+                    raise empty.error
+
+                data = b""
+            else:
+                upload = (
+                    _UploadTransfer(data)
+                    if data.length is None
+                    else _SizedUploadTransfer(data)
+                )
+                producer = asyncio.create_task(
+                    upload.produce(lambda: self.__redc_ext.resume_stream(upload.future))
+                )
+
+                try:
+                    return await self.request(
+                        method,
+                        url,
+                        params=params,
+                        data=upload,
+                        headers=headers,
+                        cookies=cookies,
+                        http_version=http_version,
+                        tls_version=tls_version,
+                        tls_version_max=tls_version_max,
+                        tls_groups=tls_groups,
+                        timeout=timeout,
+                        allow_redirects=allow_redirects,
+                        proxy_url=proxy_url,
+                        no_proxy=no_proxy,
+                        interface=interface,
+                        unix_socket=unix_socket,
+                        ip_version=ip_version,
+                        auth=auth,
+                        verify=verify,
+                        cert=cert,
+                        stream_callback=stream_callback,
+                        progress_callback=progress_callback,
+                        verbose=verbose,
+                        keep_alive=keep_alive,
+                    )
+                finally:
+                    await upload.stop(producer)
 
         if stream_callback is not None:
             if isinstance(stream_callback, StreamCallback):
@@ -1026,6 +1080,7 @@ class Client:
             | str
             | bytes
             | BinaryIO
+            | AsyncBody
             | None
         ) = None,
         files: (
@@ -1237,6 +1292,7 @@ class Client:
             | str
             | bytes
             | BinaryIO
+            | AsyncBody
             | None
         ) = None,
         files: (
@@ -1448,6 +1504,7 @@ class Client:
             | str
             | bytes
             | BinaryIO
+            | AsyncBody
             | None
         ) = None,
         files: (

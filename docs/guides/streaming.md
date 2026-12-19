@@ -46,3 +46,13 @@ async with client.stream("GET", url) as response:
 ```
 
 The body has a single consumer. RedC pauses delivery when the queued data reaches the configured `max_buffer_bytes` threshold, with room for at least one libcurl callback block. Libcurl may also hold its own pending data. Closing the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted. Use `timeout=(None, connect_timeout)` to run a stream without a total deadline.
+
+## Async uploads
+
+```python
+from redc import AsyncBody
+
+response = await client.put(url, data=AsyncBody(produce_chunks()))
+```
+
+The producer yields bytes and runs on the calling event loop with bounded buffering. Pass `length=` when the exact size is known. An unknown-size upload uses chunked transfer encoding over HTTP/1.1. The body is one-shot. A redirect or authentication retry that requires libcurl to rewind the body can fail with a rewind error.

@@ -285,6 +285,11 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
   if (!data.is_none() && nb::hasattr(data, "readinto")) {
     req->body_stream = data;
     req->body_stream_readinto = data.attr("readinto");
+
+    if (nb::hasattr(data, "_bind_upload_future")) {
+      data.attr("_bind_upload_future")(req->future);
+    }
+
     curl_easy_setopt(easy, CURLOPT_UPLOAD, 1L);
     curl_easy_setopt(easy, CURLOPT_READFUNCTION, &RedC::read_callback);
     curl_easy_setopt(easy, CURLOPT_READDATA, req);
