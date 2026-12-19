@@ -55,7 +55,22 @@ from redc import AsyncBody
 response = await client.put(url, data=AsyncBody(produce_chunks()))
 ```
 
-The producer yields bytes and runs on the calling event loop with bounded buffering. Pass `length=` when the exact size is known. An unknown-size upload uses chunked transfer encoding over HTTP/1.1. The body is one-shot. A redirect or authentication retry that requires libcurl to rewind the body can fail with a rewind error.
+The producer yields bytes and runs on the calling event loop. Pass `length=` when the exact size is known. An unknown-size upload uses chunked transfer encoding over HTTP/1.1. The body is one-shot. A redirect or authentication retry that requires libcurl to rewind the body can fail with a rewind error.
+
+For bulk uploads, start with reads of up to 64 KiB to reduce Python callback overhead. Here, `source` is an async byte reader whose `read(n)` returns up to `n` bytes, or empty bytes at EOF:
+
+```python
+async def produce_chunks(source):
+    while chunk := await source.read(64 * 1024):
+        yield chunk
+
+
+response = await client.put(url, data=AsyncBody(produce_chunks(source)))
+```
+
+When data arrives gradually, yield available bytes promptly. Do not wait to fill a 64 KiB chunk: combining small chunks can delay their delivery. RedC does not combine producer chunks automatically.
+
+`max_buffer_bytes` defaults to 256 KiB and controls when the producer pauses. It is a threshold, not a hard memory limit: an entire producer chunk can be queued even if it exceeds the remaining space. Choose producer chunk sizes as well as the buffer threshold when sizing memory usage.
 
 ## Server-sent events
 
