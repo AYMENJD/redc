@@ -94,18 +94,19 @@ cmake --build . --config Release --target install -j"$JOBS"
 ldconfig
 cd ../.. && rm -rf zstd
 
-# zlib from source
-wget -O zlib.tar.gz https://github.com/madler/zlib/archive/refs/tags/v$ZLIB_VERSION.tar.gz
-tar -xzvf zlib.tar.gz
-rm zlib.tar.gz
-mv zlib-$ZLIB_VERSION zlib
+# Build zlib-ng in a private prefix so curl can link it without replacing system zlib.
+ZLIB_NG_PREFIX=$(mktemp -d)
+wget -O zlib-ng.tar.gz "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/$ZLIB_NG_VERSION.tar.gz"
+mkdir zlib-ng
+tar -xzf zlib-ng.tar.gz --strip-components=1 -C zlib-ng
+rm zlib-ng.tar.gz
 
-cd zlib/
-./configure
-make -j"$JOBS"
-make install
-ldconfig
-cd .. && rm -rf zlib
+cmake -S zlib-ng -B zlib-ng/build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$ZLIB_NG_PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_SHARED_LIBS=OFF \
+  -DZLIB_COMPAT=ON -DZLIB_ENABLE_TESTS=OFF
+cmake --build zlib-ng/build --target install -j"$JOBS"
+rm -rf zlib-ng
 
 # Go from source, aws-lc needs it to build
 GOARCH=$(uname -m | sed 's/^x86_64$/amd64/;s/^aarch64$/arm64/')
@@ -186,7 +187,7 @@ rm curl.tar.gz
 mv curl-$CURL_VERSION curl
 
 cd curl
-./configure \
+LDFLAGS="$LDFLAGS -Wl,--exclude-libs,libz.a" ./configure \
   --enable-shared \
   --disable-static \
   --enable-optimize \
@@ -205,7 +206,7 @@ cd curl
   --with-nghttp3 \
   --with-brotli \
   --with-zstd \
-  --with-zlib \
+  --with-zlib="$ZLIB_NG_PREFIX" \
   --enable-http \
   --enable-websockets \
   --enable-ares \
@@ -239,4 +240,4 @@ make install
 ldconfig
 curl --version
 cd ..
-rm -rf curl
+rm -rf curl "$ZLIB_NG_PREFIX"

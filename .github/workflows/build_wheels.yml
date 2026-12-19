@@ -17,6 +17,7 @@ jobs:
       brotli: ${{ steps.vars.outputs.brotli }}
       zstd: ${{ steps.vars.outputs.zstd }}
       zlib: ${{ steps.vars.outputs.zlib }}
+      zlib_ng: ${{ steps.vars.outputs.zlib_ng }}
       awslc: ${{ steps.vars.outputs.awslc }}
       nghttp2: ${{ steps.vars.outputs.nghttp2 }}
       nghttp3: ${{ steps.vars.outputs.nghttp3 }}
@@ -42,6 +43,7 @@ jobs:
           brotli=$(gh_api google/brotli | jq -r .tag_name | sed 's/^v//')
           zstd=$(gh_api meta/zstd | jq -r .tag_name | sed 's/^v//')
           zlib=$(gh_api madler/zlib | jq -r .tag_name | sed 's/^v//')
+          zlib_ng=$(gh_api zlib-ng/zlib-ng | jq -r .tag_name)
           nghttp2=$(gh_api nghttp2/nghttp2 | jq -r .tag_name | sed 's/^v//')
           nghttp3=$(gh_api ngtcp2/nghttp3 | jq -r .tag_name | sed 's/^v//')
           ngtcp2=$(gh_api ngtcp2/ngtcp2 | jq -r .tag_name | sed 's/^v//')
@@ -53,6 +55,7 @@ jobs:
           echo "brotli=$brotli" >> $GITHUB_OUTPUT
           echo "zstd=$zstd" >> $GITHUB_OUTPUT
           echo "zlib=$zlib" >> $GITHUB_OUTPUT
+          echo "zlib_ng=$zlib_ng" >> $GITHUB_OUTPUT
           echo "awslc=$awslc" >> $GITHUB_OUTPUT
           echo "nghttp2=$nghttp2" >> $GITHUB_OUTPUT
           echo "nghttp3=$nghttp3" >> $GITHUB_OUTPUT
@@ -67,6 +70,7 @@ jobs:
           echo "Brotli version: ${{ steps.vars.outputs.brotli }}"
           echo "Zstd version: ${{ steps.vars.outputs.zstd }}"
           echo "Zlib version: ${{ steps.vars.outputs.zlib }}"
+          echo "Zlib-ng version: ${{ steps.vars.outputs.zlib_ng }}"
           echo "AWS-LC version: ${{ steps.vars.outputs.awslc }}"
           echo "nghttp2 version: ${{ steps.vars.outputs.nghttp2 }}"
           echo "nghttp3 version: ${{ steps.vars.outputs.nghttp3 }}"
@@ -91,7 +95,7 @@ jobs:
         PSL_VERSION=${{ needs.prepare.outputs.psl }}
         BROTLI_VERSION=${{ needs.prepare.outputs.brotli }}
         ZSTD_VERSION=${{ needs.prepare.outputs.zstd }}
-        ZLIB_VERSION=${{ needs.prepare.outputs.zlib }}
+        ZLIB_NG_VERSION=${{ needs.prepare.outputs.zlib_ng }}
         AWSLC_VERSION=${{ needs.prepare.outputs.awslc }}
         NGHTTP2_VERSION=${{ needs.prepare.outputs.nghttp2 }}
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
