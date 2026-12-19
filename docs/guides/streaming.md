@@ -32,3 +32,17 @@ await client.get(url, progress_callback=ProgressCallback(on_progress))
 `dltotal` and `ultotal` stay `0` until the size is known.
 
 `verbose=True` stores the debug log on `response.verbose`. It is not a second copy of the body.
+
+## Async iteration
+
+Use an async context manager to read the response before its body has finished:
+
+```python
+async with client.stream("GET", url) as response:
+    response.raise_for_status()
+    async for chunk in response.iter_bytes():
+        await consume(chunk)
+    print(response.trailers)
+```
+
+The body has a single consumer. RedC pauses delivery when the queued data reaches the configured `max_buffer_bytes` threshold, with room for at least one libcurl callback block. Libcurl may also hold its own pending data. Closing the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted. Use `timeout=(None, connect_timeout)` to run a stream without a total deadline.

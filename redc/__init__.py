@@ -5,6 +5,7 @@ from .client import Client
 from .codes import HTTPStatus
 from .redc_ext_url import CurlURL
 from .response import Response
+from .streaming import StreamResponse
 
 __all__ = [
     "exceptions",
@@ -15,6 +16,7 @@ __all__ = [
     "HTTPStatus",
     "CurlURL",
     "Response",
+    "StreamResponse",
     "CURL_VERSION",
     "__version__",
     "__copyright__",

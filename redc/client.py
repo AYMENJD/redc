@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator
 from types import TracebackType
 from typing import Any, BinaryIO, Callable, Literal, overload
 
@@ -11,6 +13,7 @@ import redc
 from .callbacks import ProgressCallback, StreamCallback
 from .redc_ext import RedC
 from .response import Response
+from .streaming import StreamResponse, _StreamTransfer
 from .utils import Headers, json_dumps, parse_base_url
 
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
@@ -364,6 +367,41 @@ class Client:
 
         return self.__redc_ext.clear_cookies()
 
+    @asynccontextmanager
+    async def stream(
+        self,
+        method: str,
+        url: str,
+        *,
+        max_buffer_bytes: int = 262144,
+        **kwargs: Any,
+    ) -> AsyncIterator[StreamResponse]:
+        """Open an HTTP response and consume its body with an async iterator."""
+
+        if not isinstance(max_buffer_bytes, int) or max_buffer_bytes <= 0:
+            raise ValueError("max_buffer_bytes must be a positive integer")
+
+        stream_timeout = kwargs.get("timeout")
+
+        if stream_timeout is not None and stream_timeout[0] is None:
+            kwargs["timeout"] = (0, stream_timeout[1])
+
+        transfer = _StreamTransfer(max_buffer_bytes, self.__redc_ext.resume_stream)
+        transfer.task = asyncio.create_task(
+            self.request(method, url, stream_callback=transfer, **kwargs)
+        )
+        transfer.task.add_done_callback(lambda _: transfer.changed.set())
+
+        try:
+            response = await transfer.wait_for_headers()
+
+            if self.raise_for_status:
+                response.raise_for_status()
+
+            yield response
+        finally:
+            await transfer.close()
+
     async def request(
         self,
         method: str,
@@ -419,7 +457,7 @@ class Client:
         ) = None,
         verify: bool = True,
         cert: str | None = None,
-        stream_callback: StreamCallback | None = None,
+        stream_callback: StreamCallback | _StreamTransfer | None = None,
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
@@ -547,10 +585,10 @@ class Client:
         """
 
         if stream_callback is not None:
-            if not isinstance(stream_callback, StreamCallback):
+            if isinstance(stream_callback, StreamCallback):
+                stream_callback = stream_callback.callback
+            elif not isinstance(stream_callback, _StreamTransfer):
                 raise TypeError("stream_callback must be of type StreamCallback")
-
-            stream_callback = stream_callback.callback
 
         if progress_callback is not None:
             if not isinstance(progress_callback, ProgressCallback):
@@ -608,12 +646,14 @@ class Client:
 
         timeout, connect_timeout = timeout if timeout is not None else self.__timeout
 
-        if timeout <= 0:
+        if timeout <= 0 and (
+            timeout != 0 or not isinstance(stream_callback, _StreamTransfer)
+        ):
             raise ValueError("timeout must be greater than 0")
 
         if connect_timeout < 0:
             raise ValueError("connect_timeout must be 0 or greater")
-        elif connect_timeout > timeout:
+        elif connect_timeout > timeout and timeout:
             raise ValueError("connect_timeout must be less than `timeout` argument")
 
         headers = self.__build_headers(headers)
@@ -657,7 +697,9 @@ class Client:
             self.__redc_ext.cancel(future)
             raise
 
-        return Response.from_result(result=result, raise_for_status=self.raise_for_status)
+        return Response.from_result(
+            result=result, raise_for_status=self.raise_for_status
+        )
 
     async def get(
         self,

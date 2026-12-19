@@ -1039,6 +1039,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
   const bool is_head = (strcmp(method, "HEAD") == 0);
   const bool is_nobody = is_head || (strcmp(method, "OPTIONS") == 0);
+  const bool pull_stream = !stream_callback.is_none() && !PyCallable_Check(stream_callback.ptr());
 
   try {
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
@@ -1095,6 +1096,16 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, &RedC::write_callback);
     }
 
+    if (pull_stream) {
+      curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
+      curl_easy_setopt(easy, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
+      curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, &RedC::stream_header_callback);
+
+      if (!is_nobody) {
+        curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, &RedC::stream_write_callback);
+      }
+    }
+
     if (!allow_redirects.is_none()) {
       bool follow;
       long max_redirs;
@@ -1142,6 +1153,10 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     RequestBuilder::set_params(easy, url, params);
 
     py_object future{loop_create_future_()};
+
+    if (pull_stream) {
+      stream_callback.attr("future") = future;
+    }
 
     auto req = std::make_unique<Request>();
     req->direct_ok = !threaded_mode_;
@@ -1299,6 +1314,38 @@ void RedC::cancel(nb::handle future) {
   }
 }
 
+void RedC::resume_stream(nb::handle future) {
+  if (threaded_mode_) {
+    std::lock_guard<std::mutex> lock(worker_queue_mutex_);
+
+    if (running_) {
+      enqueue_worker_command({nullptr, nullptr, nb::borrow(future), true});
+    }
+
+    return;
+  }
+
+  auto it = std::find_if(active_requests_.begin(), active_requests_.end(),
+                         [future](const auto &entry) { return entry.second->future.is(future); });
+
+  if (it == active_requests_.end()) {
+    return;
+  }
+
+  CURL *easy = it->first;
+  CURLcode error = curl_easy_pause(easy, CURLPAUSE_CONT);
+
+  if (error) {
+    auto result = create_result(easy, error, std::move(it->second));
+    active_requests_.erase(it);
+    curl_multi_remove_handle(multi_handle_, easy);
+    release_handle(easy);
+    complete_request_future(result);
+  }
+
+  run_socket_action_cleanup();
+}
+
 // Runs on the worker thread. Completed transfers are handed to the event loop
 // through result_queue_ + one pre-bound callback (no per-batch closure).
 void RedC::worker_loop() {
@@ -1400,6 +1447,27 @@ void RedC::worker_loop() {
         Result cancelled{};
         auto it = std::find_if(active.begin(), active.end(),
                                [&](const auto &entry) { return entry.second->future.is(pending.cancelled_future); });
+
+        if (pending.resume) {
+          if (it != active.end()) {
+            easy = it->first;
+            CURLcode error = curl_easy_pause(easy, CURLPAUSE_CONT);
+
+            if (error) {
+              completed_batch.push_back(create_result(easy, error, std::move(it->second)));
+              active.erase(it);
+              curl_multi_remove_handle(multi_handle_, easy);
+              release_handle(easy);
+            }
+
+            added_any = true;
+          }
+          // The future may own callbacks that retain the client.
+          cancelled.cancelled_future = std::move(pending.cancelled_future);
+          completed_batch.push_back(std::move(cancelled));
+          continue;
+        }
+
         if (it != active.end()) {
           easy = it->first;
           curl_multi_remove_handle(multi_handle_, easy);
@@ -1666,6 +1734,61 @@ int RedC::debug_callback(CURL *handle, curl_infotype type, char *data, size_t si
   return 0;
 }
 
+size_t RedC::stream_header_callback(char *buffer, size_t size, size_t nitems, Request *request) {
+  const bool previous_end = request->saw_header_end;
+  const auto written = header_callback(buffer, size, nitems, request);
+
+  if (previous_end || !request->saw_header_end) {
+    return written;
+  }
+
+  long status = 0;
+  curl_easy_getinfo(request->easy_handle, CURLINFO_RESPONSE_CODE, &status);
+
+  if (status < 200) {
+    return written;
+  }
+
+  acq_gil gil;
+
+  if (!gil.is_valid()) {
+    return 0;
+  }
+
+  try {
+    char *url = nullptr;
+    curl_easy_getinfo(request->easy_handle, CURLINFO_EFFECTIVE_URL, &url);
+    request->stream_callback.attr("set_headers")(
+        status, py_bytes(request->headers.data(), request->headers.size()), url ? url : "");
+
+    return written;
+  } catch (nb::python_error &e) {
+    record_python_error(request, e);
+
+    return 0;
+  }
+}
+
+size_t RedC::stream_write_callback(char *data, size_t size, size_t nmemb, Request *request) {
+  acq_gil gil;
+
+  if (!gil.is_valid()) {
+    return 0;
+  }
+
+  const size_t length = size * nmemb;
+
+  try {
+    const bool accepted = nb::cast<bool>(request->stream_callback.attr("write")(py_bytes(data, length)));
+
+    return accepted ? length : CURL_WRITEFUNC_PAUSE;
+  } catch (nb::python_error &e) {
+    record_python_error(request, e);
+
+    return 0;
+  }
+}
+
 size_t RedC::write_callback(char *data, size_t size, size_t nmemb, Request *clientp) {
   size_t total_size = size * nmemb;
   if (clientp->has_stream_callback) {
@@ -1853,6 +1976,7 @@ NB_MODULE(redc_ext, m) {
            arg("threaded"))
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))
+      .def("resume_stream", &RedC::resume_stream, arg("future"))
       .def("request", &RedC::request, arg("method"), arg("url"), arg("params") = nb::none(),
            arg("raw_data") = nb::none(), arg("data") = nb::none(), arg("files") = nb::none(),
            arg("headers") = nb::none(), arg("cookies") = nb::none(), arg("http_version") = "3",

@@ -178,6 +178,7 @@ struct WorkerCommand {
   CURL *easy{nullptr};
   std::unique_ptr<Request> request;
   py_object cancelled_future;
+  bool resume{false};
 };
 
 struct Result {
@@ -226,6 +227,7 @@ class RedC {
   bool is_running();
   void close();
   void cancel(nb::handle future);
+  void resume_stream(nb::handle future);
   string redc_curl_version();
 
   py_list get_cookies(bool netscape);
@@ -251,6 +253,8 @@ class RedC {
   static size_t read_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
   static size_t mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg);
   static size_t header_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
+  static size_t stream_header_callback(char *buffer, size_t size, size_t nitems, Request *request);
+  static size_t stream_write_callback(char *data, size_t size, size_t nmemb, Request *request);
   static size_t write_callback(char *data, size_t size, size_t nmemb, Request *clientp);
   static size_t progress_callback(Request *clientp, curl_off_t dltotal, curl_off_t dlnow, curl_off_t ultotal,
                                   curl_off_t ulnow);
