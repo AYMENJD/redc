@@ -104,6 +104,9 @@ struct Request {
   size_t body_len{0};
   size_t body_cap{0};
   bool body_direct{false};
+#ifdef __linux__
+  bool poll_sockets{false};
+#endif
   bool direct_ok{false};  // asyncio backend: callbacks run with the GIL held
   py_object error_value;  // exception raised in a user callback, re-raised to the caller
 
@@ -298,6 +301,18 @@ class RedC {
   void schedule_timer(long timeout_ms);
   void on_timer_event();
   void apply_socket_changes();
+
+#ifdef __linux__
+  struct SocketPoller;
+
+  void start_socket_poller();
+  void stop_socket_poller();
+  bool update_polled_socket(curl_socket_t fd, int what);
+  void on_polled_sockets_ready();
+
+  std::shared_ptr<SocketPoller> socket_poller_;
+  bool socket_poller_started_{false};
+#endif
 
   py_dict parse_cookie_string(const char *cookie_line);
 
