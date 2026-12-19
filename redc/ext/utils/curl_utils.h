@@ -66,15 +66,11 @@ struct CurlMime {
 class CurlGlobalInit {
  public:
   CurlGlobalInit() {
-#if LIBCURL_VERSION_NUM >= 0x070800
     curl_global_init(CURL_GLOBAL_DEFAULT);
-#endif
   }
 
   ~CurlGlobalInit() {
-#if LIBCURL_VERSION_NUM >= 0x070800
     curl_global_cleanup();
-#endif
   }
 
   CurlGlobalInit(const CurlGlobalInit &) = delete;

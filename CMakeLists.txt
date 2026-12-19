@@ -27,7 +27,7 @@ endif()
 include(PreventInSourceBuild)
 prevent_in_source_build()
 
-find_package(CURL 7.68 REQUIRED)
+find_package(CURL 8.6 REQUIRED)
 
 if (CMAKE_VERSION VERSION_LESS 3.18)
     set(DEV_MODULE Development)

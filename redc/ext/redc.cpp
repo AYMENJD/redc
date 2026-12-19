@@ -1036,13 +1036,8 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
     curl_easy_setopt(easy, CURLOPT_URL, url);
 
-#if LIBCURL_VERSION_NUM >= 0x075500  // 7.85.0+
     curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https,file");
     curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-#else
-    curl_easy_setopt(easy, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS | CURLPROTO_FILE);
-    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
-#endif
 
     curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, method);
     curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, get_http_version_bit(http_version));
@@ -1053,11 +1048,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     if (!isNullOrEmpty(tls_groups)) {
-#if LIBCURL_VERSION_NUM >= 0x074D00  // 7.73.0+
       curl_easy_setopt(easy, CURLOPT_SSL_EC_CURVES, tls_groups);
-#else
-      throw std::invalid_argument("tls_groups needs libcurl 7.73.0 or later");
-#endif
     }
 
     if (keep_alive) {
