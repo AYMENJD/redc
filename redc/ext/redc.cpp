@@ -10,26 +10,6 @@
 #include <sstream>
 #include <stdexcept>
 
-#ifdef __linux__
-#include <sys/epoll.h>
-#include <unistd.h>
-#endif
-
-#ifdef __linux__
-struct RedC::SocketPoller {
-  const int fd{epoll_create1(EPOLL_CLOEXEC)};
-  const std::thread::id thread{std::this_thread::get_id()};
-  uint32_t generation{0};
-  ankerl::unordered_dense::map<curl_socket_t, uint32_t> sockets;
-
-  ~SocketPoller() {
-    if (fd >= 0) {
-      ::close(fd);
-    }
-  }
-};
-#endif
-
 static CurlGlobalInit g;
 
 static long get_http_version_bit(const char *version) {
@@ -361,12 +341,6 @@ void RedC::close() {
     multi_handle_ = nullptr;
   }
 
-#ifdef __linux__
-  if (socket_poller_) {
-    stop_socket_poller();
-  }
-#endif
-
   CURL *easy;
   while (handle_pool_.try_dequeue(easy)) {
     curl_easy_cleanup(easy);
@@ -507,122 +481,6 @@ void RedC::clear_cookies() {
   release_handle(easy);
 }
 
-#ifdef __linux__
-void RedC::start_socket_poller() {
-  socket_poller_started_ = true;
-  auto poller = std::make_shared<SocketPoller>();
-
-  if (poller->fd < 0) {
-    return;
-  }
-
-  auto ready = nb::cpp_function([this, alive = alive_]() {
-    if (alive->load(std::memory_order_acquire) && running_) {
-      on_polled_sockets_ready();
-    }
-  });
-
-  try {
-    loop_add_reader_(poller->fd, ready);
-    socket_poller_ = std::move(poller);
-  } catch (const nb::python_error &) {
-    // Some asyncio loops do not accept epoll descriptors.
-  }
-}
-
-void RedC::stop_socket_poller() {
-  acq_gil gil;
-  auto poller = std::move(socket_poller_);
-
-  if (!gil.is_valid()) {
-    return;
-  }
-
-  const bool on_owner_thread = std::this_thread::get_id() == poller->thread;
-  auto unregister = [remove_reader = loop_remove_reader_, poller = std::move(poller)]() {
-    remove_reader(poller->fd);
-  };
-
-  try {
-    if (on_owner_thread) {
-      unregister();
-    } else {
-      loop_call_soon_threadsafe_(nb::cpp_function(std::move(unregister)));
-    }
-  } catch (const nb::python_error &) {
-    // Closing the event loop has already discarded its readers.
-  }
-}
-
-bool RedC::update_polled_socket(curl_socket_t fd, int what) {
-  auto &poller = *socket_poller_;
-  auto it = poller.sockets.find(fd);
-
-  if (what == CURL_POLL_REMOVE || what == CURL_POLL_NONE) {
-    if (it != poller.sockets.end()) {
-      epoll_ctl(poller.fd, EPOLL_CTL_DEL, fd, nullptr);
-      poller.sockets.erase(it);
-    }
-
-    return true;
-  }
-
-  const bool added = it == poller.sockets.end();
-  const auto generation = added ? ++poller.generation : it->second;
-
-  epoll_event event{};
-  event.events = ((what & CURL_POLL_IN) ? EPOLLIN : 0) |
-                 ((what & CURL_POLL_OUT) ? EPOLLOUT : 0);
-  event.data.u64 = (static_cast<uint64_t>(generation) << 32) | static_cast<uint32_t>(fd);
-
-  if (epoll_ctl(poller.fd, added ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, fd, &event) != 0) {
-    return false;
-  }
-
-  if (added) {
-    try {
-      poller.sockets.emplace(fd, generation);
-    } catch (...) {
-      epoll_ctl(poller.fd, EPOLL_CTL_DEL, fd, nullptr);
-      return false;
-    }
-  }
-
-  return true;
-}
-
-void RedC::on_polled_sockets_ready() {
-  auto &poller = *socket_poller_;
-  epoll_event events[128];
-  const int count = epoll_wait(poller.fd, events, 128, 0);
-
-  if (count <= 0) {
-    return;
-  }
-
-  for (int i = 0; i < count; ++i) {
-    const auto token = events[i].data.u64;
-    const auto fd = static_cast<curl_socket_t>(static_cast<uint32_t>(token));
-    const auto it = poller.sockets.find(fd);
-
-    // A prior event can have removed this descriptor or reused its number.
-    if (it == poller.sockets.end() || it->second != (token >> 32)) {
-      continue;
-    }
-
-    const auto ready = events[i].events;
-    const int action = ((ready & (EPOLLIN | EPOLLHUP)) ? CURL_CSELECT_IN : 0) |
-                       ((ready & (EPOLLOUT | EPOLLHUP)) ? CURL_CSELECT_OUT : 0) |
-                       ((ready & EPOLLERR) ? CURL_CSELECT_ERR : 0);
-
-    int running_handles;
-    curl_multi_socket_action(multi_handle_, fd, action, &running_handles);
-  }
-
-  run_socket_action_cleanup();
-}
-#endif
-
 void RedC::apply_socket_changes() {
   for (auto &[s, change] : pending_socket_changes_) {
     bool want_read = (change.new_what & CURL_POLL_IN);
@@ -649,34 +507,6 @@ void RedC::apply_socket_changes() {
 
 int RedC::socket_callback(CURL *e, curl_socket_t s, int what, void *userp, void *socketp) {
   RedC *self = static_cast<RedC *>(userp);
-
-#ifdef __linux__
-  if (self->socket_poller_) {
-    auto *poller = self->socket_poller_.get();
-
-    if (socketp == poller) {
-      if (self->update_polled_socket(s, what)) {
-        return 0;
-      }
-
-      self->update_polled_socket(s, CURL_POLL_REMOVE);
-      curl_multi_assign(self->multi_handle_, s, nullptr);
-      socketp = nullptr;
-    } else if (!socketp && what != CURL_POLL_REMOVE && what != CURL_POLL_NONE) {
-      const auto it = self->active_requests_.find(e);
-
-      if (it != self->active_requests_.end() && it->second->poll_sockets &&
-          self->update_polled_socket(s, what)) {
-        if (curl_multi_assign(self->multi_handle_, s, poller) == CURLM_OK) {
-          return 0;
-        }
-
-        self->update_polled_socket(s, CURL_POLL_REMOVE);
-      }
-    }
-  }
-#endif
-
   SocketState *state = static_cast<SocketState *>(socketp);
 
   if (what == CURL_POLL_REMOVE) {
@@ -1469,23 +1299,6 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
     auto req = std::make_unique<Request>();
     req->direct_ok = !threaded_mode_;
-
-#ifdef __linux__
-    if (!threaded_mode_) {
-      // Batch HTTP/1.x when requests overlap. Use the loop's selector directly
-      // for serial transfers and connections requested as HTTP/2 or HTTP/3 over TLS.
-      req->poll_sockets = !active_requests_.empty() &&
-                          (http_version_bit == CURL_HTTP_VERSION_1_0 ||
-                           http_version_bit == CURL_HTTP_VERSION_1_1 ||
-                           ((http_version_bit == CURL_HTTP_VERSION_3 || http_version_bit == CURL_HTTP_VERSION_NONE) &&
-                            std::strncmp(url, "http://", 7) == 0));
-
-      if (req->poll_sockets && !socket_poller_started_) {
-        start_socket_poller();
-      }
-    }
-#endif
-
     req->easy_handle = easy;
     req->future = future;
     req->future_set_result = future.attr("set_result");

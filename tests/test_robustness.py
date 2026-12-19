@@ -1,6 +1,5 @@
 import asyncio
 import gc
-import os
 import sys
 
 import pytest
@@ -51,53 +50,6 @@ async def raw_client(backend):
 class FailingStream:
     def readinto(self, buffer):
         raise OSError("disk on fire")
-
-
-@pytest.mark.skipif(sys.platform != "linux", reason="Linux epoll")
-@pytest.mark.parametrize("reject_epoll", [False, True])
-async def test_asyncio_epoll_reader(monkeypatch, reject_epoll):
-    loop = asyncio.get_running_loop()
-    add_reader = loop.add_reader
-    remove_reader = loop.remove_reader
-    epoll_fds = []
-    removed_fds = []
-
-    def track_reader(fd, callback, *args):
-        if os.readlink(f"/proc/self/fd/{fd}") == "anon_inode:[eventpoll]":
-            epoll_fds.append(fd)
-
-            if reject_epoll:
-                raise NotImplementedError
-
-        return add_reader(fd, callback, *args)
-
-    def track_removal(fd):
-        if not reject_epoll and fd in epoll_fds:
-            removed_fds.append(fd)
-
-        return remove_reader(fd)
-
-    monkeypatch.setattr(loop, "add_reader", track_reader)
-    monkeypatch.setattr(loop, "remove_reader", track_removal)
-
-    payload = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
-
-    async for url in serve(payload):
-        async with Client() as client:
-            serial = await client.get(url)
-
-            assert serial.content == b"ok"
-            assert not epoll_fds
-
-            first, second = await asyncio.gather(client.get(url), client.get(url))
-
-            assert first.content == second.content == b"ok"
-
-    assert len(epoll_fds) == 1
-    assert removed_fds == ([] if reject_epoll else epoll_fds)
-
-    with pytest.raises(OSError):
-        os.fstat(epoll_fds[0])
 
 
 # ---------------------------------------------------------------- trailers
