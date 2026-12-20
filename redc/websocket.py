@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import select
 from contextlib import suppress
+from sys import maxsize
 
 from . import redc_ext
 
@@ -57,11 +58,13 @@ class WebSocket:
             require_ocsp_staple,
         )
         self._loop = asyncio.get_running_loop()
-        self._limit = max_message_bytes
+        self._limit = min(max_message_bytes, maxsize)
         self._read_lock = asyncio.Lock()
         self._write_lock = asyncio.Lock()
         self._close_lock = asyncio.Lock()
-        self._waiters: dict[bool, tuple[int, asyncio.Future[None]]] = {}
+        self._read_waiter: asyncio.Future[None] | None = None
+        self._write_waiter: asyncio.Future[None] | None = None
+        self._reading = False
         self._closed = False
         self._handshake: asyncio.Task[None] | None = None
         self._fd: int | None = None
@@ -76,54 +79,109 @@ class WebSocket:
         if self._closed:
             raise ConnectionError("WebSocket is closed")
 
-    async def _ready(self, write: bool) -> None:
+    async def _poll_socket(self, fd: int, *, write: bool) -> None:
+        # Proactor loops do not expose descriptor readiness callbacks.
+        inputs, outputs = ([], [fd]) if write else ([fd], [])
+        await asyncio.to_thread(select.select, inputs, outputs, [], 0.1)
+        self._check_open()
+
+    def _stop_reading(self) -> None:
+        if self._reading:
+            fd = self._fd
+            assert fd is not None
+            self._loop.remove_reader(fd)
+            self._reading = False
+
+    def _on_readable(self) -> None:
+        ready = self._read_waiter
+
+        if ready is None:
+            # Leave unread data for recv() and avoid repeatedly waking while idle.
+            self._stop_reading()
+        elif not ready.done():
+            ready.set_result(None)
+
+    async def _wait_readable(self) -> None:
+        self._check_open()
+
+        if not self._reading:
+            fd = self._fd
+            assert fd is not None
+
+            try:
+                self._loop.add_reader(fd, self._on_readable)
+            except NotImplementedError:
+                await self._poll_socket(fd, write=False)
+
+                return
+
+            self._reading = True
+
+        ready = self._loop.create_future()
+        self._read_waiter = ready
+
+        try:
+            await ready
+            self._check_open()
+        finally:
+            self._read_waiter = None
+
+    async def _wait_writable(self) -> None:
         self._check_open()
         fd = self._fd
         assert fd is not None
         ready = self._loop.create_future()
-        add = self._loop.add_writer if write else self._loop.add_reader
 
         def wake() -> None:
             if not ready.done():
                 ready.set_result(None)
 
         try:
-            add(fd, wake)
+            self._loop.add_writer(fd, wake)
         except NotImplementedError:
-            # Proactor loops do not expose descriptor readiness callbacks.
-            inputs, outputs = ([], [fd]) if write else ([fd], [])
-            await asyncio.to_thread(select.select, inputs, outputs, [], 0.1)
-            self._check_open()
+            await self._poll_socket(fd, write=True)
 
             return
 
-        self._waiters[write] = (fd, ready)
+        self._write_waiter = ready
 
         try:
             await ready
             self._check_open()
         finally:
-            if self._waiters.pop(write, None) is not None:
-                remove = self._loop.remove_writer if write else self._loop.remove_reader
-                remove(fd)
+            if self._write_waiter is not None:
+                self._write_waiter = None
+                self._loop.remove_writer(fd)
 
-    async def _send(self, data: bytes, kind: int) -> None:
+    async def _send_remaining(
+        self, data: bytes, kind: int, progress: tuple[int, bool]
+    ) -> None:
         offset = 0
 
         while True:
-            sent, again = self._native.send(data, offset, kind)
+            sent, again = progress
             offset += sent
 
-            if not again and offset == len(data):
+            if again or not sent:
+                await self._wait_writable()
+
+            progress = self._native.send(data, offset, kind)
+
+            if progress is None:
                 return
 
-            if again or not sent:
-                await self._ready(write=True)
+    async def _send(self, data: bytes, kind: int) -> None:
+        progress = self._native.send(data, 0, kind)
+
+        if progress is not None:
+            await self._send_remaining(data, kind, progress)
 
     async def send(self, message: str | bytes) -> None:
         """Send one text or binary message."""
 
-        if isinstance(message, str):
+        if type(message) is bytes:
+            data, kind = message, 1
+        elif isinstance(message, str):
             data, kind = message.encode("utf-8"), 0
         elif isinstance(message, bytes):
             data, kind = message, 1
@@ -133,72 +191,72 @@ class WebSocket:
         if len(data) > self._limit:
             raise ValueError("WebSocket message exceeds max_message_bytes")
 
-        async with self._write_lock:
+        await self._write_lock.acquire()
+
+        try:
             self._check_open()
 
             try:
-                await self._send(data, kind)
+                progress = self._native.send(data, 0, kind)
+
+                if progress is not None:
+                    await self._send_remaining(data, kind, progress)
             except BaseException:
                 self._close_socket()
                 raise
+        finally:
+            self._write_lock.release()
 
     async def recv(self) -> str | bytes | None:
         """Read one message, or return None after a peer close frame."""
 
-        async with self._read_lock:
+        await self._read_lock.acquire()
+
+        try:
             if self._closed:
                 return None
 
-            data = bytearray()
-            close_payload = bytearray()
-            text = False
-
             try:
-                while True:
-                    frame = self._native.recv()
+                value = self._native.recv(self._limit)
 
-                    if frame is None:
-                        await self._ready(write=False)
-                        continue
+                while value is None:
+                    await self._wait_readable()
+                    value = self._native.recv(self._limit)
 
-                    payload, kind, final = frame
+                if type(value) is bytes or type(value) is str:
+                    return value
 
-                    if kind == 2:
-                        close_payload.extend(payload)
+                if value is True:
+                    await self.aclose(b"\x03\xf1")  # 1009, message too big
+                    raise ValueError("WebSocket message exceeds max_message_bytes")
 
-                        if final:
-                            await self.aclose(bytes(close_payload))
+                await self.aclose(value[0])
 
-                            return None
-                    elif kind != 3:
-                        if not data:
-                            text = kind == 0
-
-                        if len(data) + len(payload) > self._limit:
-                            await self.aclose(b"\x03\xf1")  # 1009, message too big
-                            raise ValueError(
-                                "WebSocket message exceeds max_message_bytes"
-                            )
-
-                        data.extend(payload)
-
-                        if final:
-                            return data.decode("utf-8") if text else bytes(data)
+                return None
             except BaseException:
                 self._close_socket()
                 raise
+        finally:
+            self._read_lock.release()
 
     def _close_socket(self) -> None:
+        if self._closed:
+            return
+
         self._closed = True
+        self._stop_reading()
 
-        for write, (fd, ready) in self._waiters.items():
-            remove = self._loop.remove_writer if write else self._loop.remove_reader
-            remove(fd)
+        if self._write_waiter is not None:
+            fd = self._fd
+            assert fd is not None
+            self._loop.remove_writer(fd)
 
-            if not ready.done():
+        for ready in (self._read_waiter, self._write_waiter):
+            if ready is not None and not ready.done():
                 ready.set_result(None)
 
-        self._waiters.clear()
+        self._read_waiter = None
+        self._write_waiter = None
         self._native.close()
 
     async def aclose(self, payload: bytes = b"\x03\xe8") -> None:

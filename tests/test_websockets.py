@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import ssl
+import sys
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,23 @@ async def receive_frame(reader):
     return first & 15, payload
 
 
+async def upgrade(reader, writer):
+    handshake = await reader.readuntil(b"\r\n\r\n")
+    key = next(
+        line.split(b":", 1)[1].strip()
+        for line in handshake.splitlines()
+        if line.lower().startswith(b"sec-websocket-key:")
+    )
+    accept = base64.b64encode(
+        hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest()
+    )
+    writer.write(
+        b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n"
+    )
+    await writer.drain()
+
+
 @pytest.mark.parametrize(
     "secure, pem, pin",
     [
@@ -45,22 +63,15 @@ async def test_websocket_fragments_messages_and_close(
 
     async def serve(reader, writer):
         try:
-            handshake = await reader.readuntil(b"\r\n\r\n")
-            key = next(
-                line.split(b":", 1)[1].strip()
-                for line in handshake.splitlines()
-                if line.lower().startswith(b"sec-websocket-key:")
-            )
-            accept = base64.b64encode(
-                hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest()
-            )
-            writer.write(
-                b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n"
-            )
-            writer.write(b"\x01\x03hel\x89\x01!\x80\x02lo")
+            await upgrade(reader, writer)
+            writer.write(b"\x01\x02h\xc3\x89\x01!")
             await writer.drain()
-            frames = [await receive_frame(reader), await receive_frame(reader)]
+            frames = [await receive_frame(reader)]
+
+            writer.write(b"\x80\x04\xa9llo")
+            await writer.drain()
+            frames.append(await receive_frame(reader))
+
             writer.write(b"\x82\x03abc\x88\x02\x03\xe8")
             await writer.drain()
             frames.append(await receive_frame(reader))
@@ -91,7 +102,7 @@ async def test_websocket_fragments_messages_and_close(
             else None,
         ) as client:
             async with client.websocket(f"{scheme}://127.0.0.1:{port}/") as socket:
-                assert await asyncio.wait_for(socket.recv(), 3) == "hello"
+                assert await asyncio.wait_for(socket.recv(), 3) == "héllo"
                 await asyncio.wait_for(socket.send(binary), 3)
                 assert await asyncio.wait_for(socket.recv(), 3) == b"abc"
                 assert await asyncio.wait_for(socket.recv(), 3) is None
@@ -101,6 +112,146 @@ async def test_websocket_fragments_messages_and_close(
             (2, binary),
             (8, b"\x03\xe8"),
         ]
+
+
+@pytest.mark.parametrize("use_fallback", [False, True])
+async def test_websocket_reader_reuse_and_buffered_messages(monkeypatch, use_fallback):
+    loop = asyncio.get_running_loop()
+
+    if (
+        not use_fallback
+        and sys.platform == "win32"
+        and isinstance(loop, asyncio.ProactorEventLoop)
+    ):
+        pytest.skip("Requires an asyncio selector loop")
+
+    replies = asyncio.Queue()
+    add_reader = loop.add_reader
+    remove_reader = loop.remove_reader
+    registered = []
+    reader_removed = asyncio.Event()
+
+    def track_reader(fd, callback):
+        if use_fallback:
+            raise NotImplementedError
+
+        registered.append(fd)
+        add_reader(fd, callback)
+
+    def track_removal(fd):
+        reader_removed.set()
+        return remove_reader(fd)
+
+    async def receive_replies(socket):
+        for value in (b"a", b"b"):
+            loop.call_soon(replies.put_nowait, b"\x82\x01" + value)
+            assert await socket.recv() == value
+
+        assert len(registered) == (0 if use_fallback else 1)
+        replies.put_nowait(b"\x82\x00\x01\x00\x80\x01c\x82\x01d")
+
+        if not use_fallback:
+            await reader_removed.wait()
+
+        for expected in (b"", "c", b"d"):
+            assert await socket.recv() == expected
+
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+
+            while (reply := await replies.get()) is not None:
+                writer.write(reply)
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        try:
+            async with Client() as client:
+                async with client.websocket(f"ws://127.0.0.1:{port}/") as socket:
+                    with monkeypatch.context() as patch:
+                        patch.setattr(loop, "add_reader", track_reader)
+                        patch.setattr(loop, "remove_reader", track_removal)
+
+                        await asyncio.wait_for(receive_replies(socket), 3)
+        finally:
+            replies.put_nowait(None)
+
+
+@pytest.mark.parametrize("cancel_receive", [False, True])
+async def test_websocket_unregisters_reader_on_close(monkeypatch, cancel_receive):
+    loop = asyncio.get_running_loop()
+
+    if sys.platform == "win32" and isinstance(loop, asyncio.ProactorEventLoop):
+        pytest.skip("Requires an asyncio selector loop")
+
+    remove_reader = loop.remove_reader
+    removed = []
+
+    def track_removal(fd):
+        removed.append(fd)
+        return remove_reader(fd)
+
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            await reader.read()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client() as client:
+            async with client.websocket(f"ws://127.0.0.1:{port}/") as socket:
+                with monkeypatch.context() as patch:
+                    patch.setattr(loop, "remove_reader", track_removal)
+                    receive = asyncio.create_task(socket.recv())
+                    await asyncio.sleep(0)
+
+                    if cancel_receive:
+                        receive.cancel()
+                        with pytest.raises(asyncio.CancelledError):
+                            await receive
+                    else:
+                        await socket.aclose()
+                        with pytest.raises(ConnectionError):
+                            await asyncio.wait_for(receive, 3)
+
+                    assert removed == [socket._fd]
+                    assert await socket.recv() is None
+
+
+@pytest.mark.parametrize("frames", [b"\x82\x03abc", b"\x02\x02ab\x80\x01c"])
+async def test_websocket_receive_message_limit(frames):
+    close_frame = asyncio.get_running_loop().create_future()
+
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            writer.write(frames)
+            await writer.drain()
+            close_frame.set_result(await receive_frame(reader))
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client() as client:
+            async with client.websocket(
+                f"ws://127.0.0.1:{port}/", max_message_bytes=2
+            ) as socket:
+                with pytest.raises(ValueError, match="exceeds max_message_bytes"):
+                    await asyncio.wait_for(socket.recv(), 3)
+
+                assert await asyncio.wait_for(close_frame, 3) == (8, b"\x03\xf1")
 
 
 async def test_websocket_rejects_wrong_public_key_pin(tls_server, tls_cert, backend):

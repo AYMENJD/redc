@@ -1,6 +1,7 @@
 #include "redc.h"
 #include "request_builder.h"
 #include <stdexcept>
+#include <string>
 
 namespace {
 class WebSocketHandle {
@@ -80,6 +81,9 @@ class WebSocketHandle {
       curl_easy_cleanup(easy_);
       easy_ = nullptr;
     }
+
+    std::string().swap(message_);
+    std::string().swap(close_payload_);
   }
 
   uint64_t socket() {
@@ -94,29 +98,75 @@ class WebSocketHandle {
     return static_cast<uint64_t>(fd);
   }
 
-  py_object recv() {
+  // A tuple carries a close payload and true signals the message size limit.
+  py_object recv(size_t limit) {
     ensure_open();
-    char data[16384];
-    size_t received = 0;
-    const curl_ws_frame *frame = nullptr;
-    CURLcode error = curl_ws_recv(easy_, data, sizeof(data), &received, &frame);
+    char buffer[16384];
 
-    if (error == CURLE_AGAIN) {
-      return nb::none();
+    for (;;) {
+      size_t length = 0;
+      const curl_ws_frame *frame = nullptr;
+      CURLcode error = curl_ws_recv(easy_, buffer, sizeof(buffer), &length, &frame);
+
+      if (error == CURLE_AGAIN) {
+        return nb::none();
+      }
+
+      check(error);
+
+      const bool final = frame->bytesleft == 0 && !(frame->flags & CURLWS_CONT);
+
+      if (frame->flags & CURLWS_CLOSE) {
+        if (!final || !close_payload_.empty()) {
+          close_payload_.append(buffer, length);
+
+          if (final) {
+            return nb::make_tuple(py_bytes(close_payload_.data(), close_payload_.size()));
+          }
+        } else {
+          return nb::make_tuple(py_bytes(buffer, length));
+        }
+
+        continue;
+      }
+
+      if (!(frame->flags & (CURLWS_TEXT | CURLWS_BINARY))) {
+        continue;
+      }
+
+      if (length > limit - message_.size()) {
+        return nb::bool_(true);
+      }
+
+      if (!fragmented_) {
+        text_ = frame->flags & CURLWS_TEXT;
+
+        if (final) {
+          return to_message(buffer, length);
+        }
+
+        fragmented_ = true;
+      }
+
+      message_.append(buffer, length);
+
+      if (final) {
+        auto message = to_message(message_.data(), message_.size());
+
+        if (message_.capacity() > 65536) {
+          std::string().swap(message_);
+        } else {
+          message_.clear();
+        }
+
+        fragmented_ = false;
+
+        return message;
+      }
     }
-
-    check(error);
-    const bool last = frame->bytesleft == 0;
-    const bool end_message = last && !(frame->flags & CURLWS_CONT);
-    const int kind = frame->flags & CURLWS_CLOSE    ? 2
-                     : frame->flags & CURLWS_TEXT   ? 0
-                     : frame->flags & CURLWS_BINARY ? 1
-                                                    : 3;
-
-    return nb::make_tuple(py_bytes(data, received), kind, end_message);
   }
 
-  py_tuple send(const py_bytes &data, size_t offset, int kind) {
+  py_object send(const py_bytes &data, size_t offset, int kind) {
     ensure_open();
 
     if (offset > data.size()) {
@@ -129,6 +179,10 @@ class WebSocketHandle {
 
     if (error != CURLE_AGAIN) {
       check(error);
+
+      if (sent == data.size() - offset) {
+        return nb::none();
+      }
     }
 
     return nb::make_tuple(sent, error == CURLE_AGAIN);
@@ -156,6 +210,18 @@ class WebSocketHandle {
     return static_cast<WebSocketHandle *>(self)->interrupted_.load(std::memory_order_relaxed) ? 1 : 0;
   }
 
+  py_object to_message(const char *payload, size_t length) const {
+    if (text_) {
+      return py_str(payload, length);
+    }
+
+    return py_bytes(payload, length);
+  }
+
+  std::string message_;
+  std::string close_payload_;
+  bool fragmented_ = false;
+  bool text_ = false;
   CURL *easy_;
   CurlSlist headers_;
   std::atomic<bool> interrupted_{false};
