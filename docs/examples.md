@@ -1,74 +1,29 @@
+---
+description: Runnable RedC Python scripts for requests, streaming, WebSockets, and connection diagnostics.
+---
+
 # Examples
 
-## JSON API
+Install RedC and run the [example scripts](https://github.com/AYMENJD/redc/tree/main/examples) from the repository root. Each script provides `--help` and accepts the endpoint to use.
 
-```python
-import asyncio
-from redc import Client
+| Example | Script | What you need |
+| --- | --- | --- |
+| Requests and JSON | [`requests.py`](https://github.com/AYMENJD/redc/blob/main/examples/requests.py) | An httpbin-compatible origin with `/get` and `/post` |
+| Concurrent requests | [`concurrent_requests.py`](https://github.com/AYMENJD/redc/blob/main/examples/concurrent_requests.py) | One or more URLs |
+| Stream a download | [`stream_response.py`](https://github.com/AYMENJD/redc/blob/main/examples/stream_response.py) | A URL that serves a body |
+| Async file upload | [`async_upload.py`](https://github.com/AYMENJD/redc/blob/main/examples/async_upload.py) | A local file and a URL accepting a chunked HTTP/1.1 PUT |
+| Repeated multipart fields | [`multipart.py`](https://github.com/AYMENJD/redc/blob/main/examples/multipart.py) | Two local files and a URL accepting a multipart POST |
+| Server-sent events | [`sse.py`](https://github.com/AYMENJD/redc/blob/main/examples/sse.py) | An endpoint serving `text/event-stream` |
+| WebSocket echo | [`websocket.py`](https://github.com/AYMENJD/redc/blob/main/examples/websocket.py) | A `ws://` or `wss://` echo endpoint |
+| Connection diagnostics | [`connection_info.py`](https://github.com/AYMENJD/redc/blob/main/examples/connection_info.py) | An HTTP endpoint |
+| Parse and modify a URL | [`url.py`](https://github.com/AYMENJD/redc/blob/main/examples/url.py) | Any URL string |
 
-async def main():
-    async with Client(
-        base_url="https://jsonplaceholder.typicode.com",
-        timeout=(10.0, 3.0),
-        raise_for_status=True,
-    ) as client:
-        posts = await client.get("/posts", params={"userId": 1})
-        for post in posts.json()[:3]:
-            print(post["id"], post["title"])
+## Try a download
 
-asyncio.run(main())
+```bash
+python examples/stream_response.py https://example.com/
 ```
 
-## Pin TLS 1.2 and a source address
+The script counts bytes as they arrive and prints any trailers when the stream finishes.
 
-```python
-async with Client(
-    tls_version="1.2",
-    tls_version_max="1.2",
-    ip_version="4",
-    interface="192.0.2.10",
-) as client:
-    page = await client.get("https://example.com")
-    print(page.primary_ip, page.http_version, page.first_byte_time)
-```
-
-## Talk to a local socket
-
-The URL is still HTTP. The connection is the socket file.
-
-```python
-async with Client(unix_socket="/var/run/docker.sock", http_version="1.1") as client:
-    info = await client.get("http://localhost/v1.41/info")
-    info.raise_for_status()
-```
-
-## Read a local file
-
-```python
-async with Client() as client:
-    notes = await client.get("file:///tmp/notes.txt")
-    print(notes.content)
-```
-
-A redirect cannot do this. Only the URL you pass may be `file://`.
-
-## Stream a large body
-
-```python
-from redc import StreamCallback
-
-chunks = []
-
-def collect(data: bytes, size: int) -> None:
-    chunks.append(data)
-
-async with Client() as client:
-    await client.get(
-        "https://example.com/large.bin",
-        stream_callback=StreamCallback(collect),
-    )
-
-body = b"".join(chunks)
-```
-
-Without the callback, a body over 16 MiB aborts the transfer.
+See the [example commands](https://github.com/AYMENJD/redc/tree/main/examples#examples) for the rest of the scripts, or start with [Quickstart](getting-started/quickstart.md) for a standalone request.

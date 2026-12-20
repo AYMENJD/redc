@@ -1,21 +1,43 @@
 # Streaming
 
-A body kept on the response is limited to 16 MiB. For anything larger, pass a `StreamCallback`. The function must be a normal function, not `async`. It is called as each piece arrives.
+A buffered response holds up to 16 MiB. Use `Client.stream()` to consume a body incrementally, `AsyncBody` to send data from an async producer, and `Client.sse()` for an event stream.
+
+## Async iteration
+
+Read a response while its body is still arriving:
 
 ```python
-from redc import Client, StreamCallback
+async with client.stream("GET", url) as response:
+    response.raise_for_status()
 
-def on_chunk(data: bytes, size: int) -> None:
-    out.write(data)
+    total = 0
+    async for chunk in response.iter_bytes():
+        total += len(chunk)
 
-async with Client() as client:
-    await client.get(
-        "https://example.com/large.bin",
-        stream_callback=StreamCallback(on_chunk),
-    )
+    print(total, response.trailers)
 ```
 
-The callback takes `(data, size)`. It cannot be a coroutine. While it runs, the body is not stored. `response.content` is empty. Raising from the callback aborts the transfer.
+The body has a single consumer. RedC pauses delivery when queued data reaches `max_buffer_bytes`, with room for at least one libcurl callback block. Libcurl may hold its own pending data. Exiting the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted. Use `timeout=(None, connect_timeout)` to run a stream without a total deadline.
+
+## Download callbacks
+
+A `StreamCallback` runs a synchronous function as each chunk arrives.
+
+```python
+from redc import StreamCallback
+
+
+def on_chunk(data: bytes, size: int) -> None:
+    print(f"Received {size} bytes")
+
+
+response = await client.get(url, stream_callback=StreamCallback(on_chunk))
+response.raise_for_status()
+```
+
+The callback takes `(data, size)`. With a callback, `response.content` is empty. Raising from the callback aborts the transfer.
+
+## Progress
 
 `ProgressCallback` reports byte counts. It is also synchronous, and it takes four integers: download total, download so far, upload total, upload so far.
 
@@ -32,20 +54,6 @@ await client.get(url, progress_callback=ProgressCallback(on_progress))
 `dltotal` and `ultotal` stay `0` until the size is known.
 
 `verbose=True` stores the debug log on `response.verbose`. It is not a second copy of the body.
-
-## Async iteration
-
-Use an async context manager to read the response before its body has finished:
-
-```python
-async with client.stream("GET", url) as response:
-    response.raise_for_status()
-    async for chunk in response.iter_bytes():
-        await consume(chunk)
-    print(response.trailers)
-```
-
-The body has a single consumer. RedC pauses delivery when the queued data reaches the configured `max_buffer_bytes` threshold, with room for at least one libcurl callback block. Libcurl may also hold its own pending data. Closing the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted. Use `timeout=(None, connect_timeout)` to run a stream without a total deadline.
 
 ## Async uploads
 
@@ -81,3 +89,5 @@ async with client.sse(url, read_timeout=60) as events:
 ```
 
 The client checks the response media type and parses UTF-8 events. `event.json()` parses JSON data when applicable. `read_timeout` measures time waiting for body bytes, so heartbeat comments also keep the stream alive. The default SSE request has no total deadline. Each context opens one connection, with reconnection left to the caller.
+
+See [Examples](../examples.md) for complete scripts and the [API reference](../reference/streaming.md) for the streaming types.

@@ -50,15 +50,7 @@ Set `http_version="2-prior-knowledge"` to start cleartext HTTP/2 without an HTTP
 
 ## WebSockets
 
-Open a WebSocket using an absolute `ws://` or `wss://` URL:
-
-```python
-async with client.websocket("wss://example.com/events") as socket:
-    await socket.send("hello")
-    print(await socket.recv())
-```
-
-`send()` accepts text or bytes. `recv()` returns one assembled message, or `None` after a peer close frame. `max_message_bytes` limits message size in either direction. The connection uses a dedicated libcurl HTTP/1.1 upgrade, with the client's headers, CA bundle, public-key pinning, OCSP stapling requirement and default timeout. The context manager closes the socket.
+See [WebSockets](websockets.md) to open a connection and exchange messages.
 
 ## DNS over HTTPS
 

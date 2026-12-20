@@ -1,0 +1,26 @@
+---
+description: Open a WebSocket, send and receive messages, and control the maximum message size.
+---
+
+# WebSockets
+
+Pass an absolute `ws://` or `wss://` URL to `Client.websocket()`. Both the client and the socket close when their context managers exit.
+
+```python
+import asyncio
+
+from redc import Client
+
+
+async def echo(url: str) -> None:
+    async with Client() as client:
+        async with client.websocket(url) as socket:
+            await socket.send("hello")
+            print(await asyncio.wait_for(socket.recv(), timeout=10))
+```
+
+`send()` accepts text or bytes. `recv()` returns an assembled message as `str` or `bytes`, or `None` after a peer close frame. `max_message_bytes` limits messages in both directions.
+
+The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, CA bundle, public-key pinning, OCSP stapling requirement, and default timeout.
+
+See [Examples](../examples.md) for the full echo script and the [WebSocket API](../reference/streaming.md#redc.WebSocket) for the available methods.

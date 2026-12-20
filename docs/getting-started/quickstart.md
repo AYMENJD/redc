@@ -1,38 +1,43 @@
-# Quick start
+---
+description: Install RedC, make an async request, and reuse the same client for subsequent requests.
+---
 
-Open one client and keep it. Creating a `Client` per request throws away the connection cache.
+# Quickstart
 
-```python
-import asyncio
-from redc import Client
+RedC requires Python 3.10 or newer.
 
-async def main():
-    async with Client(base_url="https://jsonplaceholder.typicode.com") as client:
-        post = await client.get("/posts/1")
-        post.raise_for_status()
-        print(post.json()["title"])
-
-        created = await client.post(
-            "/posts",
-            json={"title": "foo", "body": "bar", "userId": 1},
-        )
-        created.raise_for_status()
-        print(created.status_code)
-
-asyncio.run(main())
+```bash
+pip install redc
 ```
 
-`base_url` is joined in front of a relative path. A full URL ignores it.
+## Make a request
 
-`raise_for_status()` raises `HTTPError` for status 400–599. If the connection failed, `status_code` is `-1` and the same call raises a `CurlError`.
+Save this as `example.py` and run `python example.py`.
 
-A `Response` is true when the status is 2xx:
-
-```python
-if response:
-    data = response.json()
+```python title="example.py"
+--8<-- "docs/snippets/first-request.py"
 ```
 
-The client closes when the `async with` block ends.
+On Windows, the default asyncio event loop requires `Client(backend="threaded")`. Both backends use the same async request API. See [choosing a backend](../guides/client.md#asyncio-or-threaded).
 
-Next: [Client](../guides/client.md).
+## Reuse the client
+
+Keep one `Client` open across related requests so they can share its connection pool. The `async with` block closes the client when the work finishes.
+
+```python
+async with Client(base_url="https://jsonplaceholder.typicode.com") as client:
+    post = await client.get("/posts/1")
+    post.raise_for_status()
+    print(post.json()["title"])
+
+    created = await client.post(
+        "/posts",
+        json={"title": "hello", "body": "from RedC", "userId": 1},
+    )
+    created.raise_for_status()
+    print(created.status_code)
+```
+
+`base_url` resolves relative paths. A full URL takes precedence. `raise_for_status()` raises an `HTTPError` for HTTP errors and a `CurlError` for failed transfers.
+
+Next, [make concurrent requests](../guides/concurrency.md), [stream a response](../guides/streaming.md), or [browse runnable examples](../examples.md).

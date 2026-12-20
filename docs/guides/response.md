@@ -14,6 +14,12 @@ if response:
 
 `trailers` are headers the server sent after the body, which some servers use for a checksum computed while streaming. It is a `Headers` object like `headers`. Most responses have none, so it is empty. It is `None` when there was no HTTP response.
 
+## Body and encoding
+
+A buffered body is capped at 16 MiB. Use [async iteration or a stream callback](streaming.md) for larger bodies. An oversized buffered body aborts the transfer, and `raise_for_status()` raises `FilesizeExceededError`.
+
+`response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Unknown encodings and invalid encoded content raise Python decoding errors.
+
 ## Where it connected
 
 | Field | Meaning |
@@ -40,7 +46,7 @@ Each has a `_us` form in microseconds (`first_byte_time_us`, `elapsed_us`). The 
 
 `download_size` and `upload_size` are bytes. `download_speed` and `upload_speed` are bytes per second.
 
-A body kept in memory is capped at 16 MiB. Past that, use a [stream callback](streaming.md). The callback receives the bytes. `content` is then empty. An oversized body aborts the transfer. `raise_for_status()` then raises `FilesizeExceededError`.
+## Connection reuse
 
 Every response includes `new_connections`, `connection_id`, and `queue_time_us`. `new_connections` counts successful new connections made during the transfer; `0` can indicate connection reuse. `connection_id` identifies the final connection within the client's pool, or is `-1` when unavailable. IDs from different clients cannot be compared. `queue_time_us` reports libcurl's time waiting for a connection, with `queue_time` giving the same value in seconds. When libcurl has no connection count or queue time to report, those values are `0`. These fields are available on failed transfers too, when libcurl supplies them.
 
@@ -49,6 +55,4 @@ response = await client.get(url)
 print(response.new_connections, response.connection_id, response.queue_time_us)
 ```
 
-`response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Python decoding errors are surfaced to the caller.
-
-Charset parsing runs only when requested. Simple charset parameters use the native parser; complex or malformed values use Python's email parser. A shared cache retains up to 128 Content-Type values. Unknown encodings and invalid encoded content raise decoding errors; charset detection does not validate or sanitize the response body.
+See the [`Response` API](../reference/response.md#redc.Response) for all fields.

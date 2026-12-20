@@ -25,6 +25,8 @@ async with Client(
 | `backend` | `"asyncio"` | `"threaded"` runs the network work on a background thread. |
 | `raise_for_status` | `False` | When `True`, a bad status raises before you see the response. |
 
+## Connection and buffer limits
+
 The connection limits are 1024 total, 64 per host, and 2048 idle. If many HTTP/1.1 requests to one host spend time in `response.queue_time`, benchmark a higher `max_host_connections` for that workload. A higher limit lets the client open more sockets. The easy handle pool starts with 16 handles and retains up to 512.
 
 `read_buffer_size` is the receive buffer size requested from libcurl. The default is 16 KiB and the value must be greater than 1024. Benchmark a larger buffer if you frequently download large bodies. Libcurl 8.7 and later share one transfer buffer across the connections in a client.
@@ -37,4 +39,9 @@ An empty string is a real override. `interface=""` does not pick a local address
 
 ## asyncio or threaded
 
-`"asyncio"` is the default and uses the event loop's socket readiness callbacks. On Windows, the default `ProactorEventLoop` requires `Client(backend="threaded")`. A Windows selector loop supports either backend. `"threaded"` moves the network work onto a background thread and uses the same request API.
+| Backend | Where it runs | Event loops |
+| --- | --- | --- |
+| `"asyncio"` (default) | Socket callbacks run on the asyncio event loop. | Loops with `add_reader()` and `add_writer()`, including the Windows selector loop. |
+| `"threaded"` | Network work runs on a background thread. You still `await` requests. | Both Windows Proactor and selector loops, and the default loops on Linux and macOS. |
+
+On Windows, the default `ProactorEventLoop` requires `Client(backend="threaded")`. If either backend works for your application, use the [benchmark results](../benchmarks/index.md) to choose what to test under your workload.

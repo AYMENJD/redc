@@ -6,11 +6,11 @@ RedC needs Python 3.10 or newer.
 pip install redc
 ```
 
-You do not install curl yourself. Certificates are checked with [trustifi](https://github.com/AYMENJD/trustifi), which is installed with RedC.
+Published wheels bundle libcurl. RedC installs [trustifi](https://github.com/AYMENJD/trustifi) for certificate verification.
 
 ## From a checkout
 
-A source install needs a C++ compiler, CMake, and curl’s development files.
+A source install needs a C++ compiler, CMake, and libcurl 8.6 or newer with development headers.
 
 ```bash
 pip install -e .
@@ -19,8 +19,8 @@ pip install -e .
 ## This site
 
 ```bash
-pip install "properdocs>=1.6.7" mkdocs-material
+pip install -e ".[docs]"
 properdocs serve
 ```
 
-Next: [Quick start](quickstart.md).
+Next, [make your first request](quickstart.md).
