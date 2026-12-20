@@ -57,6 +57,7 @@ def parse_args():
         "--scenarios", nargs="+", choices=WORKLOADS, default=list(WORKLOADS)
     )
     parser.add_argument("--rounds", type=int, default=5)
+    parser.add_argument("--loop", choices=("asyncio", "uvloop"), default="asyncio")
     parser.add_argument(
         "--warmup", type=positive_seconds, default=0.4, help="warmup seconds per run"
     )
@@ -118,6 +119,10 @@ def parse_args():
     packages.update(
         CLIENTS[client].transport for _, client in pairs if CLIENTS[client].transport
     )
+    if args.loop == "uvloop":
+        if sys.platform == "win32":
+            parser.error("uvloop is unavailable on Windows")
+        packages.add("uvloop")
 
     for package in packages:
         try:
@@ -168,6 +173,7 @@ def run_worker(args, origin, ca, scenario, client, env):
         str(ca),
         str(args.warmup),
         str(args.duration),
+        args.loop,
     ]
     try:
         result = subprocess.run(
@@ -259,6 +265,14 @@ def run_matrix(args, pairs, state_path, result):
 
 def main():
     args, pairs = parse_args()
+    loop_name = args.loop
+    if args.loop == "asyncio":
+        loop_name = (
+            "asyncio SelectorEventLoop"
+            if sys.platform == "win32"
+            else "asyncio default"
+        )
+
     result = {
         "schema": 1,
         "system": {
@@ -268,9 +282,7 @@ def main():
             "logical_cpus": os.cpu_count(),
             "python": platform.python_version(),
             "implementation": platform.python_implementation(),
-            "loop": "asyncio SelectorEventLoop"
-            if sys.platform == "win32"
-            else "asyncio default",
+            "loop": loop_name,
             "packages": dict(
                 sorted(
                     (dist.metadata["Name"], dist.version) for dist in distributions()

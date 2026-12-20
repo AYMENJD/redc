@@ -23,6 +23,13 @@ python benchmark/run.py --clients redc-asyncio aiohttp --scenarios h1 \
   --rounds 1 --warmup 0.1 --duration 0.2 --output smoke.json
 ```
 
+To use uvloop on Linux or macOS, install it and pass `--loop uvloop`. The results record the selected event loop and dependency versions.
+
+```sh
+python -m pip install --only-binary=:all: uvloop==0.24.0
+python benchmark/run.py --loop uvloop --output benchmark-uvloop.json
+```
+
 See `python benchmark/run.py --help` for client and workload filters. On Linux, you can pin the server and client to disjoint sets of CPUs. Choose numbers from your machine and avoid sharing physical cores between the processes if possible.
 
 ```sh

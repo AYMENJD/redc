@@ -257,11 +257,13 @@ async def run(name, module, workload, origin, ca, warmup, duration):
 
 
 if __name__ == "__main__":
-    name, scenario, origin, ca, warmup, duration = sys.argv[1:]
+    name, scenario, origin, ca, warmup, duration, loop = sys.argv[1:]
     client = CLIENTS[name]
     module = import_module(client.module)
     workload = WORKLOADS[scenario]
     loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    if loop == "uvloop":
+        loop_factory = import_module("uvloop").new_event_loop
 
     if workload.listener == "websocket":
         sample = run_websocket(
