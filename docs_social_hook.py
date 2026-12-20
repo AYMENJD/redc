@@ -6,9 +6,7 @@ import json
 from properdocs.plugins import event_priority
 
 SHARE_TITLE = "RedC: Async HTTP for Python"
-SHARE_DESC = (
-    "An async HTTP client. Connections stay open, and the event loop stays free."
-)
+SHARE_DESC = "Async HTTP for Python, powered by libcurl."
 
 
 def _title(page, config) -> str:

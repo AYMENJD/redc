@@ -1,84 +1,74 @@
 ---
+description: Async HTTP for Python, powered by libcurl. Make a request, stream a response, or compare both backends.
 hide:
   - navigation
   - toc
 ---
 
-<div class="hero" markdown>
+<section class="home-hero" aria-label="RedC" markdown>
+<div class="hero-content" markdown>
 
-# ![RedC](assets/redc-logo.svg){ .wordmark }
+<div class="hero-brand" aria-hidden="true">
+  <img class="hero-brand__symbol" src="assets/redc-icon.svg" alt="" width="64" height="64">
+  <img class="hero-brand__wordmark" src="assets/redc-logo.svg" alt="" width="454" height="146">
+</div>
 
-<p class="lede">Async HTTP for Python. Connections stay open. Your event loop stays free.</p>
+# Async HTTP<br>for Python.
+
+RedC brings libcurl to asyncio, with connection pooling, streaming, WebSockets/SSE, and HTTP/3 with automatic fallback.
 
 ```bash
 pip install redc
 ```
 
-[Quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
-[Client](guides/client.md){ .md-button }
-
+<div class="hero-actions" markdown>
+[Quickstart](getting-started/quickstart.md){ .md-button .md-button--primary }
+[View benchmarks](benchmarks/index.md){ .md-button }
 </div>
 
-<div class="home-first" markdown>
+</div>
+<div class="hero-code" markdown>
 
-## One client, many requests
-
-Keep one `Client` for the work you are doing. The next request to the same server reuses the connection, so it does not pay for a new handshake.
-
-```python
-import asyncio
-from redc import Client
-
-async def main():
-    async with Client(base_url="https://example.com") as client:
-        response = await client.get("/get")
-        response.raise_for_status()
-        print(response.status_code, response.first_byte_time)
-
-asyncio.run(main())
+```python title="example.py"
+--8<-- "docs/snippets/first-request.py"
 ```
 
-HTTP/3 is the default. If the server does not offer it, the request uses HTTP/2 or HTTP/1.1. Certificates are checked with [trustifi](https://github.com/AYMENJD/trustifi).
-
 </div>
+</section>
 
-<div class="home-map" markdown>
+<section class="home-guides" aria-labelledby="build-with-redc" markdown>
 
-<div markdown>
+## Build with RedC { #build-with-redc }
 
-## Start
+<ul class="link-grid" markdown="block">
+<li markdown="block">
 
-Install the wheel, then make one request.
+### [Make concurrent requests](guides/concurrency.md)
 
-[Install](getting-started/installation.md)  
-[Quick start](getting-started/quickstart.md)
+Reuse one client and set how many requests run at once.
 
-</div>
+</li>
+<li markdown="block">
 
-<div markdown>
+### [Stream a body](guides/streaming.md)
 
-## Use it
+Read downloads as they arrive or upload from an async source.
 
-The client, the request, the response.
+</li>
+<li markdown="block">
 
-[Client](guides/client.md)  
-[Requests](guides/requests.md)  
-[Response](guides/response.md)  
-[URL](guides/url.md)  
-[Streaming](guides/streaming.md)
+### [Open a WebSocket](guides/websockets.md)
 
-</div>
+Send and receive messages with the same client.
 
-<div markdown>
+</li>
+<li markdown="block">
 
-## Control the connection
+### [Read the API reference](reference.md)
 
-TLS, the local address, proxies, sockets.
+Look up client options, response fields, and exceptions.
 
-[TLS](guides/tls.md)  
-[Connections](guides/connections.md)  
-[Errors](guides/errors.md)
+</li>
+</ul>
 
-</div>
-
-</div>
+</section>

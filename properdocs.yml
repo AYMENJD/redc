@@ -1,6 +1,6 @@
 site_name: RedC
-site_url: https://redc.pages.dev
-site_description: Async HTTP client for Python.
+site_url: https://red-c.pages.dev/
+site_description: Async HTTP for Python, powered by libcurl.
 site_author: AYMEN
 repo_url: https://github.com/AYMENJD/redc
 repo_name: AYMENJD/redc
@@ -9,12 +9,17 @@ copyright: Copyright &copy; 2025–2026 RedC
 
 theme:
   name: material
+  logo: assets/redc-icon.svg
+  favicon: assets/redc-icon.svg
+  icon:
+    repo: fontawesome/brands/github
   font: false
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
-    - navigation.indexes
     - navigation.instant
+    - navigation.indexes
     - navigation.top
     - content.code.copy
     - search.suggest
@@ -44,6 +49,7 @@ extra_css:
 
 extra_javascript:
   - javascripts/reference-links.js
+  - javascripts/tabs.js
 
 watch:
   - docs_social_hook.py
