@@ -107,6 +107,8 @@ func main() {
 		w.Header().Set("Content-Length", "1048576")
 		w.Write(large)
 	})
+	mux.HandleFunc("GET /websocket", echoWebSocket)
+	mux.HandleFunc("GET /sse", sendEvents)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Bench-Connection", r.RemoteAddr)
 		w.Header().Set("X-Bench-Protocol", r.Proto)
@@ -141,11 +143,13 @@ func main() {
 	go func() { log.Fatal(quic.Serve(h3)) }()
 
 	ready, err := json.Marshal(map[string]string{
-		"h1":  "http://" + h1.Addr().String(),
-		"tls": "https://" + tls1.Addr().String(),
-		"h2":  "https://" + h2.Addr().String(),
-		"h3":  "https://" + h3.LocalAddr().String(),
-		"go":  runtime.Version(),
+		"h1":        "http://" + h1.Addr().String(),
+		"tls":       "https://" + tls1.Addr().String(),
+		"h2":        "https://" + h2.Addr().String(),
+		"h3":        "https://" + h3.LocalAddr().String(),
+		"websocket": "ws://" + h1.Addr().String(),
+		"sse":       "http://" + h1.Addr().String(),
+		"go":        runtime.Version(),
 	})
 	if err != nil {
 		log.Fatal(err)

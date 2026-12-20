@@ -1,6 +1,14 @@
 from dataclasses import dataclass
 
 
+HEADERS = {
+    "Accept": "*/*",
+    "Accept-Encoding": "identity",
+    "User-Agent": "redc-benchmark",
+}
+TIMEOUT = 8
+
+
 @dataclass(frozen=True)
 class Workload:
     label: str
@@ -73,6 +81,33 @@ WORKLOADS = {
         64,
         "/delay",
     ),
+    "websocket-serial": Workload(
+        "WebSocket serial",
+        "One WebSocket connection, one 64-byte binary echo in flight.",
+        "websocket",
+        "HTTP/1.1",
+        1,
+        "/websocket",
+        b"x" * 64,
+    ),
+    "websocket": Workload(
+        "WebSocket concurrent",
+        "32 WebSocket connections, one 64-byte binary echo in flight per connection.",
+        "websocket",
+        "HTTP/1.1",
+        32,
+        "/websocket",
+        b"x" * 64,
+    ),
+    "sse": Workload(
+        "SSE",
+        "32 HTTP/1.1 streams, 50 events per second per stream.",
+        "sse",
+        "HTTP/1.1",
+        32,
+        "/sse",
+        b"x" * 64,
+    ),
 }
 
 
@@ -82,19 +117,42 @@ class Client:
     package: str
     module: str
     listeners: tuple[str, ...] = ("h1", "tls", "h2")
+    transport: str | None = None
 
 
 CLIENTS = {
-    "redc-asyncio": Client("RedC asyncio", "redc", "redc", ("h1", "tls", "h2", "h3")),
-    "redc-threaded": Client("RedC threaded", "redc", "redc", ("h1", "tls", "h2", "h3")),
-    "aiohttp": Client("aiohttp", "aiohttp", "aiohttp", ("h1", "tls")),
+    "redc-asyncio": Client(
+        "RedC asyncio", "redc", "redc", ("h1", "tls", "h2", "h3", "websocket", "sse")
+    ),
+    "redc-threaded": Client(
+        "RedC threaded", "redc", "redc", ("h1", "tls", "h2", "h3", "sse")
+    ),
+    "aiohttp": Client("aiohttp", "aiohttp", "aiohttp", ("h1", "tls", "websocket")),
     "httpx": Client("HTTPX", "httpx", "httpx"),
     "curl_cffi": Client(
-        "curl_cffi", "curl_cffi", "curl_cffi", ("h1", "tls", "h2", "h3")
+        "curl_cffi", "curl_cffi", "curl_cffi", ("h1", "tls", "h2", "h3", "websocket")
     ),
-    "niquests": Client("Niquests", "niquests", "niquests", ("h1", "tls", "h2", "h3")),
+    "niquests": Client(
+        "Niquests",
+        "niquests",
+        "niquests",
+        ("h1", "tls", "h2", "h3", "websocket", "sse"),
+    ),
     "nextreq": Client("nextreq", "nextreq", "nextreq"),
     "primp": Client("primp", "primp", "primp"),
     "pyreqwest": Client("pyreqwest", "pyreqwest", "pyreqwest.client"),
-    "rnet": Client("rnet", "rnet", "rnet"),
+    "rnet": Client("rnet", "rnet", "rnet", ("h1", "tls", "h2", "websocket")),
+    "websockets": Client(
+        "websockets", "websockets", "websockets.asyncio.client", ("websocket",)
+    ),
+    "aiohttp-sse-client": Client(
+        "aiohttp + aiohttp-sse-client",
+        "aiohttp-sse-client",
+        "aiohttp_sse_client.client",
+        ("sse",),
+        "aiohttp",
+    ),
+    "httpx-sse": Client(
+        "HTTPX + httpx-sse", "httpx-sse", "httpx_sse", ("sse",), "httpx"
+    ),
 }

@@ -5,10 +5,13 @@ from pathlib import Path
 from statistics import median
 from textwrap import indent
 
-from workloads import CLIENTS, WORKLOADS
+if __package__:
+    from .workloads import CLIENTS, WORKLOADS
+else:
+    from workloads import CLIENTS, WORKLOADS
 
 
-def render(result, tabs=False):
+def render_tables(result):
     grouped = defaultdict(list)
     for sample in result["samples"]:
         if "failure" not in sample:
@@ -16,48 +19,76 @@ def render(result, tabs=False):
 
     planned = set(map(tuple, result["settings"]["pairs"]))
     rounds = result["settings"]["rounds"]
-    sections = []
+    tables = {}
 
     for scenario, workload in WORKLOADS.items():
         clients = [client for client in CLIENTS if (scenario, client) in planned]
         if not clients:
             continue
 
-        metric = workload.throughput_key
-        unit = "MiB/s" if metric == "mib_s" else "Requests/s"
+        sse = workload.listener == "sse"
+        websocket = workload.listener == "websocket"
+        metric = "messages_s" if websocket else workload.throughput_key
+        cpu_unit = "event" if sse else "msg" if websocket else "req"
+        columns = ["Client", f"CPU (µs/{cpu_unit})", "p99 (ms)"]
+        if not sse:
+            unit = {
+                "messages_s": "Messages/s",
+                "mib_s": "MiB/s",
+                "req_s": "Requests/s",
+            }[metric]
+            columns.insert(1, unit)
 
         rows = []
         incomplete = []
 
         for client in clients:
             samples = grouped[scenario, client]
-            label = CLIENTS[client].label
+            label = (
+                "RedC"
+                if websocket and client == "redc-asyncio"
+                else CLIENTS[client].label
+            )
             if client.startswith("redc-"):
                 label = f"**{label}**"
             if len(samples) != rounds:
                 incomplete.append(
-                    f"| {label} | Incomplete ({len(samples)}/{rounds}) | | |"
+                    f"| {label} | Incomplete ({len(samples)}/{rounds}) |"
+                    + " |" * (len(columns) - 2)
                 )
                 continue
 
-            values = [sample[metric] for sample in samples]
-            middle = median(values)
-            throughput = f"{middle:,.0f} ({min(values):,.0f}–{max(values):,.0f})"
             cpu = median(sample["cpu_us"] for sample in samples)
             p99 = median(sample["p99_ms"] for sample in samples)
-            rows.append(
-                (middle, f"| {label} | {throughput} | {cpu:,.1f} | {p99:,.2f} |")
-            )
+            latency = f"{p99:,.3f}" if sse or websocket else f"{p99:,.2f}"
+            if sse:
+                rows.append((-cpu, f"| {label} | {cpu:,.1f} | {latency} |"))
+            else:
+                values = [sample[metric] for sample in samples]
+                middle = median(values)
+                throughput = f"{middle:,.0f} ({min(values):,.0f}–{max(values):,.0f})"
+                rows.append(
+                    (middle, f"| {label} | {throughput} | {cpu:,.1f} | {latency} |")
+                )
 
-        lines = [
-            workload.description,
-            "",
-            f"| Client | {unit} | CPU (µs/req) | p99 (ms) |",
-            "| --- | ---: | ---: | ---: |",
-            *(line for _, line in sorted(rows, reverse=True)),
-            *incomplete,
-        ]
-        body = "\n".join(lines)
+        tables[scenario] = "\n".join(
+            [
+                "| " + " | ".join(columns) + " |",
+                "| --- |" + " ---: |" * (len(columns) - 1),
+                *(line for _, line in sorted(rows, reverse=True)),
+                *incomplete,
+            ]
+        )
+
+    return tables
+
+
+def render(result, tabs=False):
+    sections = []
+
+    for scenario, table in render_tables(result).items():
+        workload = WORKLOADS[scenario]
+        body = f"{workload.description}\n\n{table}"
         section = (
             f'=== "{workload.label}"\n\n{indent(body, "    ")}'
             if tabs

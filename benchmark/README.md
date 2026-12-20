@@ -1,6 +1,6 @@
-# Async HTTP benchmarks
+# Async HTTP, WebSocket, and SSE benchmarks
 
-Compare both RedC backends with aiohttp, curl_cffi, HTTPX, nextreq, Niquests, primp, pyreqwest, and rnet. The runner builds and starts its own loopback server and writes the raw samples, package versions, and run settings to JSON.
+Compare RedC with other async Python clients. The runner builds and starts its own loopback server and writes the raw samples, package versions, and run settings to JSON.
 
 ## Run it
 
@@ -30,13 +30,20 @@ python benchmark/run.py --server-cpus 2,4,10 --client-cpus 6,8 --output pinned.j
 python benchmark/report.py pinned.json --tabs
 ```
 
+To run the WebSocket and SSE workloads on their own with two seconds per measurement:
+
+```sh
+python benchmark/run.py --scenarios websocket-serial websocket sse \
+  --duration 2 --output realtime.json
+```
+
 ## Run in GitHub Actions
 
 The [Benchmark workflow](https://github.com/AYMENJD/redc/actions/workflows/benchmark.yml) starts after a successful **Build and Publish Wheels** run. To run it on demand, select **Run workflow** and optionally set `redc_version` to a published version. The workflow resolves RedC once and installs that version from PyPI on Linux x64, macOS arm64, and Windows x64.
 
 Each job publishes tables for its runner and uploads the raw samples and pip's wheel installation report. Incomplete runs keep any results they collected and fail the corresponding job. Compare clients within a job because the hosted runners use different hardware.
 
-## What it measures
+## HTTP workloads
 
 | Workload | Requests in flight | Response |
 | --- | ---: | --- |
@@ -54,6 +61,18 @@ Each job publishes tables for its runner and uploads the raw samples and pip's w
 - Throughput includes completion of requests already in flight at the measurement deadline. CPU includes the client's worker threads and harness checks. p99 is the nearest-rank percentile of time from issuing a request to receiving its full body, including client-side queueing. Comparisons show the median across complete rounds and the observed throughput range.
 - The matrix uses the pinned clients' supported protocols. The tested nextreq wheel has HTTP/3 disabled. The runner records failed samples and exits nonzero if the selected run is incomplete. It leaves incomplete combinations unranked.
 
-RedC's threaded backend still uses the same async public API. Blocking clients and async wrappers around blocking requests are outside the comparison. These workloads describe warmed, single-origin loopback traffic. Cold handshakes, HTTP caching, WebSockets, real network latency, and other hardware can shift the results.
+RedC's threaded backend uses the same async public API. These HTTP workloads describe warmed, single-origin loopback traffic. Cold handshakes, HTTP caching, real network latency, and other hardware can shift the results.
 
 To match the published dependencies, add `-c docs/benchmarks/data/versions.txt` when installing the comparison clients and use the RedC source build and machine settings listed on the [benchmarks page](https://red-c.pages.dev/benchmarks/).
+
+## WebSocket and SSE workloads
+
+| Workload | Connections | Traffic |
+| --- | ---: | --- |
+| `websocket-serial` | 1 | One 64-byte binary echo in flight |
+| `websocket` | 32 | One 64-byte binary echo in flight per connection |
+| `sse` | 32 | 50 events/s per connection over HTTP/1.1 |
+
+- WebSockets compare RedC, aiohttp, curl_cffi, Niquests, rnet, and websockets. The server disables compression and echoes complete binary messages. The runner checks every echo and reports completed round trips per second, CPU per echo, and p99 round-trip time. RedC shares one WebSocket implementation across its backends, so it has one row.
+- SSE compares both RedC backends, aiohttp with aiohttp-sse-client, HTTPX with httpx-sse, and Niquests. The server schedules all streams together, flushes each event, and adds its send timestamp and sequence ID. The runner checks the ID and both data lines of every parsed event. The tables rank by client CPU per event and include p99 latency from the server timestamp to event delivery. Missing, duplicate, and out-of-order events invalidate a trial.
+- Both use plaintext loopback and exclude connection setup and warmup from the measurements. CPU includes the client's worker threads and checks. These workloads measure small messages on established connections.

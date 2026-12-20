@@ -10,15 +10,8 @@ from pathlib import Path
 from time import perf_counter, process_time
 from urllib.parse import urlsplit
 
-from workloads import CLIENTS, WORKLOADS
-
-
-HEADERS = {
-    "Accept": "*/*",
-    "Accept-Encoding": "identity",
-    "User-Agent": "redc-benchmark",
-}
-TIMEOUT = 8
+from realtime import run_sse, run_websocket
+from workloads import CLIENTS, HEADERS, TIMEOUT, WORKLOADS
 
 
 @asynccontextmanager
@@ -265,18 +258,24 @@ async def run(name, module, workload, origin, ca, warmup, duration):
 
 if __name__ == "__main__":
     name, scenario, origin, ca, warmup, duration = sys.argv[1:]
-    module = import_module(CLIENTS[name].module)
+    client = CLIENTS[name]
+    module = import_module(client.module)
+    workload = WORKLOADS[scenario]
     loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-    result = asyncio.run(
-        run(
-            name,
-            module,
-            WORKLOADS[scenario],
-            origin,
-            Path(ca),
-            float(warmup),
-            float(duration),
-        ),
-        loop_factory=loop_factory,
-    )
+
+    if workload.listener == "websocket":
+        sample = run_websocket(
+            name, module, workload, origin, float(warmup), float(duration)
+        )
+    elif workload.listener == "sse":
+        transport = import_module(client.transport) if client.transport else None
+        sample = run_sse(
+            name, module, transport, workload, origin, float(warmup), float(duration)
+        )
+    else:
+        sample = run(
+            name, module, workload, origin, Path(ca), float(warmup), float(duration)
+        )
+
+    result = asyncio.run(sample, loop_factory=loop_factory)
     print(json.dumps(result, allow_nan=False))

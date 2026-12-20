@@ -50,7 +50,7 @@ def affinity(cpus):
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Compare async HTTP clients on local loopback."
+        description="Compare async HTTP, WebSocket, and SSE clients on local loopback."
     )
     parser.add_argument("--clients", nargs="+", choices=CLIENTS, default=list(CLIENTS))
     parser.add_argument(
@@ -114,7 +114,12 @@ def parse_args():
         )
 
     missing = set()
-    for package in {CLIENTS[client].package for _, client in pairs}:
+    packages = {CLIENTS[client].package for _, client in pairs}
+    packages.update(
+        CLIENTS[client].transport for _, client in pairs if CLIENTS[client].transport
+    )
+
+    for package in packages:
         try:
             version(package)
         except PackageNotFoundError:
