@@ -50,12 +50,15 @@ extra_css:
 extra_javascript:
   - javascripts/reference-links.js
   - javascripts/tabs.js
+  - javascripts/benchmark-sort.js
 
 watch:
   - docs_social_hook.py
+  - docs_benchmark_hook.py
 
 hooks:
   - docs_social_hook.py
+  - docs_benchmark_hook.py
 
 plugins:
   - search

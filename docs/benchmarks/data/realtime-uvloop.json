@@ -1,0 +1,768 @@
+{
+  "schema": 1,
+  "system": {
+    "started_utc": "2026-12-20T19:01:24.320122+00:00",
+    "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H",
+    "logical_cpus": 12,
+    "python": "3.13.5",
+    "implementation": "CPython",
+    "loop": "uvloop",
+    "packages": {
+      "aiohappyeyeballs": "2.7.1",
+      "aiohttp": "3.14.5",
+      "aiohttp-sse-client": "0.2.1",
+      "aiosignal": "1.4.0",
+      "anyio": "4.16.0",
+      "attrs": "26.1.0",
+      "certifi": "2026.11.20",
+      "cffi": "2.1.1",
+      "charset-normalizer": "3.5.3",
+      "curl_cffi": "0.17.1",
+      "frozenlist": "1.8.0",
+      "h11": "0.16.0",
+      "h2": "4.4.1",
+      "hpack": "4.2.0",
+      "httpcore": "1.0.9",
+      "httpx": "0.29.0",
+      "httpx-sse": "0.4.3",
+      "hyperframe": "6.1.0",
+      "idna": "3.22",
+      "jh2": "5.0.15",
+      "multidict": "7.3.0",
+      "nextreq": "0.9.1",
+      "niquests": "3.21.5",
+      "pip": "25.1.1",
+      "primp": "2.0.2",
+      "propcache": "0.5.4",
+      "pycparser": "3.12",
+      "pyreqwest": "0.17.0",
+      "qh3": "2.1.2",
+      "redc": "1.0.2b2",
+      "rnet": "2.4.2",
+      "trustifi": "46",
+      "typing_extensions": "4.16.0",
+      "urllib3-future": "2.25.911",
+      "uvloop": "0.24.0",
+      "wassima": "2.1.5",
+      "websockets": "17.4",
+      "yarl": "1.25.1"
+    },
+    "redc_revision": "4c1c8400f94694eaddbb601ffba669d36762ebd3",
+    "go": "go1.26.0"
+  },
+  "settings": {
+    "rounds": 3,
+    "warmup_s": 0.4,
+    "duration_s": 2.0,
+    "seed": 3132026,
+    "server_cpus": [
+      2,
+      4,
+      10
+    ],
+    "client_cpus": [
+      6,
+      8
+    ],
+    "pairs": [
+      [
+        "websocket-serial",
+        "redc-asyncio"
+      ],
+      [
+        "websocket-serial",
+        "aiohttp"
+      ],
+      [
+        "websocket-serial",
+        "curl_cffi"
+      ],
+      [
+        "websocket-serial",
+        "niquests"
+      ],
+      [
+        "websocket-serial",
+        "rnet"
+      ],
+      [
+        "websocket-serial",
+        "websockets"
+      ],
+      [
+        "websocket",
+        "redc-asyncio"
+      ],
+      [
+        "websocket",
+        "aiohttp"
+      ],
+      [
+        "websocket",
+        "curl_cffi"
+      ],
+      [
+        "websocket",
+        "niquests"
+      ],
+      [
+        "websocket",
+        "rnet"
+      ],
+      [
+        "websocket",
+        "websockets"
+      ],
+      [
+        "sse",
+        "redc-asyncio"
+      ],
+      [
+        "sse",
+        "redc-threaded"
+      ],
+      [
+        "sse",
+        "niquests"
+      ],
+      [
+        "sse",
+        "aiohttp-sse-client"
+      ],
+      [
+        "sse",
+        "httpx-sse"
+      ]
+    ]
+  },
+  "samples": [
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "curl_cffi",
+      "elapsed_s": 2.00096041300003,
+      "cpu_us": 47.75945855058598,
+      "p99_ms": 2.945440000075905,
+      "messages": 41810,
+      "messages_s": 20894.966101460486,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "curl_cffi",
+      "elapsed_s": 2.0000880380002855,
+      "cpu_us": 106.8936167483715,
+      "p99_ms": 0.356952999936766,
+      "messages": 14891,
+      "messages_s": 7445.172270960742,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "sse",
+      "client": "redc-threaded",
+      "elapsed_s": 2.000812749999568,
+      "cpu_us": 95.98343125000001,
+      "p99_ms": 4.0298419999999995,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "niquests",
+      "elapsed_s": 2.000964672999544,
+      "cpu_us": 134.18979029985914,
+      "p99_ms": 7.481191000806575,
+      "messages": 14907,
+      "messages_s": 7449.906638108547,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.0002490809993105,
+      "cpu_us": 30.090448115976937,
+      "p99_ms": 1.8313250002393033,
+      "messages": 66427,
+      "messages_s": 33209.364089203096,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "websockets",
+      "elapsed_s": 2.000062557000092,
+      "cpu_us": 56.309709169388704,
+      "p99_ms": 0.19344500014994992,
+      "messages": 25716,
+      "messages_s": 12857.597833625568,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "sse",
+      "client": "niquests",
+      "elapsed_s": 2.0003834330000245,
+      "cpu_us": 71.94638875,
+      "p99_ms": 2.886567,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "aiohttp",
+      "elapsed_s": 2.000034730999687,
+      "cpu_us": 36.97698203231164,
+      "p99_ms": 0.1703849993646145,
+      "messages": 33115,
+      "messages_s": 16557.212475729346,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "websockets",
+      "elapsed_s": 2.0001051079998433,
+      "cpu_us": 35.23927521237972,
+      "p99_ms": 2.273253999192093,
+      "messages": 56738,
+      "messages_s": 28367.509173925097,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "sse",
+      "client": "aiohttp-sse-client",
+      "elapsed_s": 1.9993094199999177,
+      "cpu_us": 36.377336875,
+      "p99_ms": 1.911066,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "aiohttp",
+      "elapsed_s": 2.0001347549996353,
+      "cpu_us": 11.246088864720342,
+      "p99_ms": 1.1057469992010738,
+      "messages": 176538,
+      "messages_s": 88263.0530561588,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket",
+      "client": "rnet",
+      "elapsed_s": 2.001364379999359,
+      "cpu_us": 92.72716599190285,
+      "p99_ms": 4.444535999937216,
+      "messages": 27664,
+      "messages_s": 13822.57038071641,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.0000351970002157,
+      "cpu_us": 39.58632889288503,
+      "p99_ms": 0.15107899980648654,
+      "messages": 42263,
+      "messages_s": 21131.128123839433,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "sse",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.0022573930000362,
+      "cpu_us": 31.06844437500001,
+      "p99_ms": 1.673876,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "niquests",
+      "elapsed_s": 2.000131171999783,
+      "cpu_us": 119.10658135172748,
+      "p99_ms": 0.3286929995738319,
+      "messages": 16527,
+      "messages_s": 8262.958065633204,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "websocket-serial",
+      "client": "rnet",
+      "elapsed_s": 2.0001172789998236,
+      "cpu_us": 129.9185486867607,
+      "p99_ms": 0.33536199953232426,
+      "messages": 14963,
+      "messages_s": 7481.06131430572,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 1,
+      "scenario": "sse",
+      "client": "httpx-sse",
+      "elapsed_s": 2.0001245230005225,
+      "cpu_us": 65.89274062499999,
+      "p99_ms": 2.69862,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "rnet",
+      "elapsed_s": 2.0001442350003344,
+      "cpu_us": 144.86700448397528,
+      "p99_ms": 0.3772979998757364,
+      "messages": 13604,
+      "messages_s": 6801.509492138063,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "curl_cffi",
+      "elapsed_s": 2.0005271990003166,
+      "cpu_us": 43.910297977912926,
+      "p99_ms": 2.6506950007387786,
+      "messages": 45547,
+      "messages_s": 22767.49849877587,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "websockets",
+      "elapsed_s": 2.0000841129995024,
+      "cpu_us": 58.79968747195366,
+      "p99_ms": 0.2227830000265385,
+      "messages": 24513,
+      "messages_s": 12255.984556188561,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "sse",
+      "client": "httpx-sse",
+      "elapsed_s": 1.9995829910003522,
+      "cpu_us": 66.366416875,
+      "p99_ms": 2.615446,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "sse",
+      "client": "niquests",
+      "elapsed_s": 1.999933940000119,
+      "cpu_us": 72.14934749999999,
+      "p99_ms": 3.339875,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "rnet",
+      "elapsed_s": 2.000637886999357,
+      "cpu_us": 97.87731849680169,
+      "p99_ms": 5.158265999853029,
+      "messages": 26264,
+      "messages_s": 13127.81296938842,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "sse",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.000623648000328,
+      "cpu_us": 27.185759999999995,
+      "p99_ms": 1.220665,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "aiohttp",
+      "elapsed_s": 2.00004411000009,
+      "cpu_us": 36.335639656647295,
+      "p99_ms": 0.15240100037772208,
+      "messages": 33901,
+      "messages_s": 16950.12616496667,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "niquests",
+      "elapsed_s": 2.0000748639995436,
+      "cpu_us": 121.66551226784271,
+      "p99_ms": 0.3548779995981022,
+      "messages": 16099,
+      "messages_s": 8049.198702396009,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "sse",
+      "client": "redc-threaded",
+      "elapsed_s": 1.9998113999999987,
+      "cpu_us": 85.1267184375,
+      "p99_ms": 3.406074,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "niquests",
+      "elapsed_s": 2.0012644940006794,
+      "cpu_us": 120.66586987457792,
+      "p99_ms": 5.968587000097614,
+      "messages": 16584,
+      "messages_s": 8286.760720392,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.000057018000007,
+      "cpu_us": 41.29900164917541,
+      "p99_ms": 0.1541419997010962,
+      "messages": 40020,
+      "messages_s": 20009.429551172856,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "websockets",
+      "elapsed_s": 2.0004269390001355,
+      "cpu_us": 34.447473140317946,
+      "p99_ms": 2.14211599995906,
+      "messages": 58061,
+      "messages_s": 29024.304196293404,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "aiohttp",
+      "elapsed_s": 2.0001190319999296,
+      "cpu_us": 10.419575948139881,
+      "p99_ms": 0.8848190000207978,
+      "messages": 190821,
+      "messages_s": 95404.82188662396,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "sse",
+      "client": "aiohttp-sse-client",
+      "elapsed_s": 1.9992232619997594,
+      "cpu_us": 38.1292671875,
+      "p99_ms": 1.8818540000000001,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket-serial",
+      "client": "curl_cffi",
+      "elapsed_s": 2.0000140029997056,
+      "cpu_us": 92.56858443390904,
+      "p99_ms": 0.2758979999271105,
+      "messages": 17718,
+      "messages_s": 8858.937974147078,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 2,
+      "scenario": "websocket",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.0001854080001067,
+      "cpu_us": 29.690053302433373,
+      "p99_ms": 1.7051479999281582,
+      "messages": 67314,
+      "messages_s": 33653.88015069271,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "aiohttp",
+      "elapsed_s": 2.0001075230002243,
+      "cpu_us": 10.409708742694345,
+      "p99_ms": 0.8724330000404734,
+      "messages": 190948,
+      "messages_s": 95468.86745047185,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "sse",
+      "client": "niquests",
+      "elapsed_s": 2.0016675659999237,
+      "cpu_us": 70.7575259375,
+      "p99_ms": 2.94157,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "sse",
+      "client": "redc-threaded",
+      "elapsed_s": 2.001400514999659,
+      "cpu_us": 85.45245874999999,
+      "p99_ms": 3.511297,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.000210496999898,
+      "cpu_us": 29.096996345050528,
+      "p99_ms": 1.8247480002173688,
+      "messages": 68674,
+      "messages_s": 34333.386462576644,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "websockets",
+      "elapsed_s": 2.0000241920006374,
+      "cpu_us": 59.62221947270085,
+      "p99_ms": 0.2325589994143229,
+      "messages": 24085,
+      "messages_s": 12042.354335678117,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "niquests",
+      "elapsed_s": 2.000026001999686,
+      "cpu_us": 118.01235242982193,
+      "p99_ms": 0.32172600003832486,
+      "messages": 16565,
+      "messages_s": 8282.392320618741,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "sse",
+      "client": "aiohttp-sse-client",
+      "elapsed_s": 2.0007817149999028,
+      "cpu_us": 31.499694687499996,
+      "p99_ms": 1.253714,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "niquests",
+      "elapsed_s": 2.00121638300061,
+      "cpu_us": 130.79935475225517,
+      "p99_ms": 7.254371999806608,
+      "messages": 15298,
+      "messages_s": 7644.350770835827,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "rnet",
+      "elapsed_s": 2.0018112640000254,
+      "cpu_us": 99.3841501196634,
+      "p99_ms": 4.899896000097215,
+      "messages": 25906,
+      "messages_s": 12941.279962744615,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "curl_cffi",
+      "elapsed_s": 2.000021752000066,
+      "cpu_us": 110.35392392699274,
+      "p99_ms": 0.3755890002139495,
+      "messages": 14026,
+      "messages_s": 7012.923727441309,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "aiohttp",
+      "elapsed_s": 2.00006568399931,
+      "cpu_us": 42.213942761762354,
+      "p99_ms": 0.21663900042767636,
+      "messages": 28757,
+      "messages_s": 14378.027796816059,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "sse",
+      "client": "httpx-sse",
+      "elapsed_s": 2.000763908999943,
+      "cpu_us": 70.3733896875,
+      "p99_ms": 3.5223199999999997,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "curl_cffi",
+      "elapsed_s": 2.001430268999684,
+      "cpu_us": 44.65984921751166,
+      "p99_ms": 2.5839350000751438,
+      "messages": 44793,
+      "messages_s": 22380.494935947765,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "rnet",
+      "elapsed_s": 2.000131744999635,
+      "cpu_us": 174.52622824649566,
+      "p99_ms": 0.45914400016044965,
+      "messages": 11343,
+      "messages_s": 5671.126428725359,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket-serial",
+      "client": "redc-asyncio",
+      "elapsed_s": 2.0000261290006165,
+      "cpu_us": 44.413314456530756,
+      "p99_ms": 0.19761499970627483,
+      "messages": 36129,
+      "messages_s": 18064.26399941741,
+      "connections": 1,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "websocket",
+      "client": "websockets",
+      "elapsed_s": 2.000283691999357,
+      "cpu_us": 36.56232869549319,
+      "p99_ms": 2.5062079994313535,
+      "messages": 54695,
+      "messages_s": 27343.62141668532,
+      "connections": 32,
+      "payload_bytes": 64
+    },
+    {
+      "round": 3,
+      "scenario": "sse",
+      "client": "redc-asyncio",
+      "elapsed_s": 1.999389307000456,
+      "cpu_us": 27.240705937500003,
+      "p99_ms": 1.3585450000000001,
+      "events": 3200,
+      "expected_events": 3200,
+      "events_per_stream_s": 50.0,
+      "connections": 32,
+      "payload_bytes": 64
+    }
+  ]
+}

@@ -564,14 +564,114 @@
   letter-spacing: -0.035em;
 }
 
-.md-content:has(.results-summary) .md-typeset__table {
+.md-typeset .benchmark-loop {
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.benchmark-loop[hidden],
+.md-typeset [data-benchmark-loop][hidden] {
+  display: none;
+}
+
+.benchmark-loop legend {
+  padding: 0 0 0.3rem;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.benchmark-loop-options {
+  display: inline-flex;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border: 1px solid var(--rd-line);
+  border-radius: 0.55rem;
+  background: var(--rd-surface);
+}
+
+.benchmark-loop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.benchmark-loop label {
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.34rem;
+  color: var(--md-default-fg-color--light);
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.benchmark-loop label:hover {
+  color: var(--md-default-fg-color);
+}
+
+.benchmark-loop input:checked + label {
+  background: var(--md-code-bg-color);
+  color: var(--md-default-fg-color);
+}
+
+.benchmark-loop input:focus-visible + label {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: -2px;
+}
+
+.benchmark-results .md-typeset__table {
   display: block;
 }
 
-.md-content:has(.results-summary) table:not([class]) {
+.md-typeset .benchmark-results table {
   display: table;
   width: 100%;
   font-variant-numeric: tabular-nums;
+}
+
+.md-typeset .benchmark-results th:has(> .benchmark-sort) {
+  padding: 0;
+}
+
+.benchmark-sort {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25em;
+  width: 100%;
+  min-height: 2.2rem;
+  padding: 0.65em 0.9em;
+  text-align: right;
+  cursor: pointer;
+}
+
+.benchmark-sort:is(:hover, :focus-visible),
+[aria-sort] > .benchmark-sort {
+  color: var(--md-accent-fg-color);
+}
+
+.benchmark-sort:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.benchmark-sort span {
+  flex: 0 0 0.8em;
+  text-align: center;
+}
+
+.benchmark-sort span::before {
+  content: "↕";
+}
+
+[aria-sort="ascending"] > .benchmark-sort span::before {
+  content: "↑";
+}
+
+[aria-sort="descending"] > .benchmark-sort span::before {
+  content: "↓";
 }
 
 @media (max-width: 52em) {
