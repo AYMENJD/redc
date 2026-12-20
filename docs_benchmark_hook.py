@@ -68,9 +68,7 @@ def render_workloads(runs, realtime=False):
             events = sum(sample.get("events", 0) for sample in completed)
             status += f" The completed SSE trials delivered {events:,} events in order."
 
-        statuses[loop] = (
-            f"{status} [Raw samples and dependency versions](data/{filename})"
-        )
+        statuses[loop] = f"{status} [Raw results](data/{filename})"
 
     _, default = runs["asyncio"]
     scenarios = {scenario for scenario, _ in default["settings"]["pairs"]}
