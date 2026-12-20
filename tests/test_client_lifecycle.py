@@ -3,7 +3,20 @@ import weakref
 
 import pytest
 
+import redc.client
 from redc import Client, StreamCallback
+
+
+async def test_proactor_loop_requires_threaded_backend(monkeypatch, server_url):
+    loop = asyncio.get_running_loop()
+    monkeypatch.setattr(redc.client, "_PROACTOR_EVENT_LOOP", type(loop))
+
+    with pytest.raises(RuntimeError, match=r'Use Client\(backend="threaded"\)'):
+        Client()
+
+    async with Client(backend="threaded", base_url=server_url) as client:
+        response = await client.get("/get")
+        assert response.status_code == 200
 
 
 async def test_manual_close(server_url):

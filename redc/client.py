@@ -24,6 +24,7 @@ from .websocket import WebSocket
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
 _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
 _IP_VERSIONS = ("any", "4", "6")
+_PROACTOR_EVENT_LOOP = getattr(asyncio, "ProactorEventLoop", ())
 
 
 def _check_tls_version(name: str, value: str) -> None:
@@ -184,7 +185,7 @@ class Client:
                     - Low concurrency → ``asyncio``
                     - High concurrency → ``threaded``
 
-                Default is ``asyncio``
+                Default is ``asyncio``. Use ``threaded`` with the default Windows event loop.
 
             timeout (``tuple``, *optional*):
                 A tuple of ``(total_timeout, connect_timeout)`` in seconds.
@@ -300,11 +301,18 @@ class Client:
         self.__ca_bundle_pem = ca_bundle if isinstance(ca_bundle, bytes) else None
         self.json_encoder = json_encoder
         self.__loop = asyncio.get_event_loop()
+        self.__threaded = backend == "threaded"
+
+        if not self.__threaded and isinstance(self.__loop, _PROACTOR_EVENT_LOOP):
+            raise RuntimeError(
+                'The Windows ProactorEventLoop does not support backend="asyncio". '
+                'Use Client(backend="threaded").'
+            )
+
         self.__websockets: set[WebSocket] | None = None
         self.__websocket_closing = False
         self.__websocket_pinned_key = pinned_public_key
         self.__websocket_require_ocsp = require_ocsp_staple
-        self.__threaded = backend == "threaded"
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
