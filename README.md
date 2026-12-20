@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/AYMENJD/redc/refs/heads/main/assets/images/redc-logo.svg" alt="RedC" width="340">
+<img src="https://raw.githubusercontent.com/AYMENJD/redc/refs/heads/main/docs/assets/redc-logo.svg" alt="RedC" width="340">
 
-One of the fastest async HTTP clients for Python, powered by libcurl. [Benchmarks](https://red-c.pages.dev/benchmarks/)
+**RedC** is one of the fastest async HTTP clients for Python, powered by **libcurl**.
 
 [![PyPI version](https://img.shields.io/pypi/v/redc?style=flat&logo=curl&logoColor=red&color=red)](https://pypi.org/project/RedC)
 [![Curl version](https://img.shields.io/badge/Curl-v8.24.0-red?logo=curl)](https://curl.se/ch/8.22.0.html)
