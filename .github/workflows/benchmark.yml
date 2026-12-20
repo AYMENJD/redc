@@ -48,7 +48,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   benchmark:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }} / ${{ matrix.loop }}
     needs: resolve
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -58,11 +58,21 @@ jobs:
         include:
           - os: Linux x64
             runner: ubuntu-24.04
+            loop: asyncio
+          - os: Linux x64
+            runner: ubuntu-24.04
+            loop: uvloop
           - os: macOS arm64
             runner: macos-15
+            loop: asyncio
+          - os: macOS arm64
+            runner: macos-15
+            loop: uvloop
           - os: Windows x64
             runner: windows-2022
+            loop: asyncio
     env:
+      BENCHMARK_LOOP: ${{ matrix.loop }}
       REDC_VERSION: ${{ needs.resolve.outputs.version }}
     steps:
       - uses: actions/checkout@v6
@@ -80,11 +90,17 @@ jobs:
 
       - name: Install PyPI wheels
         run: |
+          loop_packages=()
+          if [[ "$BENCHMARK_LOOP" == uvloop ]]; then
+            loop_packages+=(uvloop==0.24.0)
+          fi
+
           python -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
-            --report benchmark-install.json -r benchmark/requirements.txt "redc==$REDC_VERSION"
+            --report benchmark-install.json -r benchmark/requirements.txt \
+            "redc==$REDC_VERSION" "${loop_packages[@]}"
 
       - name: Run benchmarks
-        run: python benchmark/run.py
+        run: python benchmark/run.py --loop "$BENCHMARK_LOOP"
 
       - name: Write job summary
         if: ${{ !cancelled() }}
@@ -92,7 +108,7 @@ jobs:
           BENCHMARK_OS: ${{ matrix.os }}
         run: |
           {
-            printf '# %s\n\n' "$BENCHMARK_OS"
+            printf '# %s / %s\n\n' "$BENCHMARK_OS" "$BENCHMARK_LOOP"
             if [[ -s benchmark-results.json ]]; then
               python benchmark/report.py benchmark-results.json --summary
             else
@@ -104,7 +120,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
-          name: benchmark-${{ runner.os }}-${{ runner.arch }}-${{ github.run_attempt }}
+          name: benchmark-${{ runner.os }}-${{ runner.arch }}-${{ matrix.loop }}-${{ github.run_attempt }}
           path: |
             benchmark-results.json
             benchmark-install.json
