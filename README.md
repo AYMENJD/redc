@@ -36,26 +36,58 @@ pip install redc
 
 ## Quick Start
 
+### HTTP example
+
 ```python
 import asyncio
+
 from redc import Client
 
-async def main():
-    async with Client(base_url="https://jsonplaceholder.typicode.com") as client:
-        # Make a GET request
-        response = await client.get("/posts/1")
-        response.raise_for_status()
-        print(response.status_code)  # 200
-        print(response.json())  # {'userId': 1, 'id': 1, 'title': '...', 'body': '...'}
 
-        # Make a POST request with JSON data
-        response = await client.post(
-            "/posts",
-            json={"title": "foo", "body": "bar", "userId": 1},
-        )
+async def main() -> None:
+    # "threaded" runs libcurl on a background thread.
+    # "asyncio" runs libcurl on the event loop. Requests are awaitable in both modes.
+    async with Client(backend="threaded") as client:
+        response = await client.get("https://jsonplaceholder.typicode.com/posts/1")
         response.raise_for_status()
-        print(response.status_code)  # 201
-        print(response.json())  # {'id': 101, ...}
+        print(response.json()["title"])
+
+
+asyncio.run(main())
+```
+
+### WebSocket example
+
+```python
+import asyncio
+
+from redc import Client
+
+
+async def main() -> None:
+    async with Client(backend="threaded") as client:
+        async with client.websocket("wss://ws.postman-echo.com/raw") as socket:
+            await socket.send("Hello, RedC!")
+            print(await asyncio.wait_for(socket.recv(), timeout=10))
+
+
+asyncio.run(main())
+```
+
+### SSE example
+
+```python
+import asyncio
+
+from redc import Client
+
+
+async def main() -> None:
+    async with Client(backend="threaded") as client:
+        async with client.sse("https://httpcan.org/sse/5", read_timeout=10) as events:
+            event = await anext(events)
+            print(event.json()["message"])
+
 
 asyncio.run(main())
 ```
