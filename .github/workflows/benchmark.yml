@@ -1,0 +1,111 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      redc_version:
+        description: Published RedC version (blank selects the latest, including prereleases)
+        type: string
+  workflow_run:
+    workflows: [Build and Publish Wheels]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  resolve:
+    name: Resolve RedC version on PyPI
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Resolve published wheel
+        id: resolve
+        env:
+          REDC_VERSION: ${{ inputs.redc_version }}
+        run: |
+          requirement=redc
+          if [[ -n "$REDC_VERSION" ]]; then
+            requirement="redc==$REDC_VERSION"
+          fi
+
+          python -I -m pip install --index-url https://pypi.org/simple --only-binary=:all: --no-deps --pre "$requirement"
+          version=$(python -I -c 'from importlib.metadata import version; print(version("redc"))')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  benchmark:
+    name: ${{ matrix.os }}
+    needs: resolve
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Linux x64
+            runner: ubuntu-24.04
+          - os: macOS arm64
+            runner: macos-15
+          - os: Windows x64
+            runner: windows-2022
+    env:
+      REDC_VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: benchmark/server/go.mod
+          cache-dependency-path: benchmark/server/go.sum
+
+      - name: Install PyPI wheels
+        run: |
+          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: \
+            --report benchmark-install.json -r benchmark/requirements.txt "redc==$REDC_VERSION"
+
+      - name: Run benchmarks
+        run: python benchmark/run.py
+
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          BENCHMARK_OS: ${{ matrix.os }}
+        run: |
+          {
+            printf '# %s\n\n' "$BENCHMARK_OS"
+            if [[ -s benchmark-results.json ]]; then
+              python benchmark/report.py benchmark-results.json --summary
+            else
+              printf 'No results for RedC %s. See the job log for the failure.\n' "$REDC_VERSION"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: benchmark-${{ runner.os }}-${{ runner.arch }}-${{ github.run_attempt }}
+          path: |
+            benchmark-results.json
+            benchmark-install.json
+          if-no-files-found: ignore

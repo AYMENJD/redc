@@ -116,3 +116,4 @@ nav:
       - Errors: guides/errors.md
   - Examples: examples.md
   - API reference: reference.md
+  - Benchmarks: benchmarks/index.md
