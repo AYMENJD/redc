@@ -77,6 +77,9 @@ async def test_cancellation_releases_connection(backend, drop_client):
             with pytest.raises(asyncio.CancelledError):
                 await task
 
+            # A cancelled task can still retain the client through its traceback.
+            task = None
+
             # The server never replies to /slow. The cancelled transfer must
             # release its socket and free the connection slot.
             await asyncio.wait_for(disconnected.wait(), 3)
@@ -91,8 +94,10 @@ async def test_cancellation_releases_connection(backend, drop_client):
 
                 await asyncio.wait_for(wait_for_collection(), 3)
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
             remaining_client = client_ref()
             if remaining_client is not None:
                 await remaining_client.close()
