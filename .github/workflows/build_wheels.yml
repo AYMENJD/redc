@@ -219,7 +219,7 @@ jobs:
         run: |
           for f in wheelhouse/*.whl; do
             echo "Listing content of $f"
-            unzip -l "$f"
+            python -m zipfile -l "$f"
           done
 
       - name: Upload wheels
