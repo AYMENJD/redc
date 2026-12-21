@@ -1,9 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export PATH="C:\deps\bin:$PATH"
+export PATH="/c/deps/bin:$PATH"
 export CMAKE_PREFIX_PATH="C:\deps"
 export CMAKE_INSTALL_PREFIX="C:\deps"
+
+echo "Building libpsl..."
+psl_source="https://github.com/rockdaboot/libpsl/releases/download/$PSL_VERSION/libpsl-$PSL_VERSION.tar.gz"
+curl -fL -o libpsl.tar.gz "$psl_source"
+/c/Windows/System32/tar.exe -xf libpsl.tar.gz
+rm libpsl.tar.gz
+
+# libpsl can check its built-in suffix list without a separate IDNA library.
+meson setup "libpsl-$PSL_VERSION/build" "libpsl-$PSL_VERSION" --vsenv \
+    --buildtype=release --prefix=C:/deps --libdir=lib --default-library=shared \
+    -Dbuiltin=true -Druntime=no -Dtests=false
+meson install -C "libpsl-$PSL_VERSION/build"
+mkdir -p /c/deps/share/licenses/libpsl
+{
+    cat "libpsl-$PSL_VERSION/LICENSE"
+    printf '\nThe built-in Public Suffix List is licensed under MPL 2.0 (https://mozilla.org/MPL/2.0/).\n'
+    printf 'Its source is list/public_suffix_list.dat in %s\n' "$psl_source"
+} > /c/deps/share/licenses/libpsl/LICENSE
+rm -rf "libpsl-$PSL_VERSION"
 
 echo "Building c-ares..."
 curl -L -o c-ares.tar.gz https://github.com/c-ares/c-ares/releases/download/v$CARES_VERSION/c-ares-$CARES_VERSION.tar.gz
@@ -130,7 +149,7 @@ cmake .. \
     -DCURL_ZLIB=ON \
     -DZLIB_INCLUDE_DIR=C:/deps/include \
     -DZLIB_LIBRARY=C:/deps/lib/zlibstatic.lib \
-    -DCURL_USE_LIBPSL=OFF \
+    -DCURL_USE_LIBPSL=ON \
     -DENABLE_WEBSOCKETS=ON \
     -DENABLE_ARES=ON \
     -DENABLE_IPV6=ON \

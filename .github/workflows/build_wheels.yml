@@ -191,9 +191,9 @@ jobs:
       - name: Install the latest version of uv
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
 
-      - name: Install cibuildwheel
+      - name: Install build tools
         shell: bash
-        run: python -m pip install --upgrade pip cibuildwheel
+        run: python -m pip install --upgrade pip cibuildwheel meson ninja
 
       - name: Install NASM
         shell: pwsh
@@ -204,9 +204,6 @@ jobs:
           $nasmDir = Join-Path $env:ProgramFiles 'NASM'
           & (Join-Path $nasmDir 'nasm.exe') -v
           Add-Content -Path $env:GITHUB_PATH -Value $nasmDir
-
-      - name: Append to system path
-        run: echo "C:/deps/bin" >> "$GITHUB_PATH"
 
       - name: Build wheels
         shell: bash

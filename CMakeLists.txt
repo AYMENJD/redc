@@ -75,6 +75,10 @@ endif()
 install(TARGETS redc_ext LIBRARY DESTINATION redc/)
 install(TARGETS redc_ext_url LIBRARY DESTINATION redc/)
 
+if(REDC_LIBPSL_LICENSE)
+  install(FILES "${REDC_LIBPSL_LICENSE}" DESTINATION "${SKBUILD_METADATA_DIR}/licenses" RENAME libpsl.txt)
+endif()
+
 # Importing the extension at build time needs curl's DLLs on PATH, which
 # the isolated Windows build does not have. Linux/macOS use rpath.
 if(NOT WIN32)

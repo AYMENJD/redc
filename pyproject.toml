@@ -67,7 +67,6 @@ skip = "*musllinux*"
 archs = ["native"]
 test-extras = "test"
 test-command = "pytest -v -s {project}/tests"
-test-skip = "*win_*"
 
 [tool.cibuildwheel.linux]
 before-all = "bash .github/workflows/scripts/before-all-linux.sh"
@@ -77,9 +76,15 @@ manylinux-aarch64-image = "manylinux2014"
 [tool.cibuildwheel.windows]
 before-all = "bash .github/workflows/scripts/before-all-windows.sh"
 before-build = "pip install delvewheel"
-repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
+repair-wheel-command = "delvewheel repair -v --add-path C:/deps/bin -w {dest_dir} {wheel}"
+test-extras = []
+test-sources = [".github/workflows/scripts/test-windows-wheel.py", "tests/certs"]
+test-command = "python .github/workflows/scripts/test-windows-wheel.py"
+
+[tool.cibuildwheel.windows.config-settings]
 # CURLConfig.cmake looks up curl's static ngtcp2 dependencies again.
-config-settings = { "cmake.define.NGTCP2_USE_STATIC_LIBS" = "ON" }
+"cmake.define.NGTCP2_USE_STATIC_LIBS" = "ON"
+"cmake.define.REDC_LIBPSL_LICENSE" = "C:/deps/share/licenses/libpsl/LICENSE"
 
 [tool.cibuildwheel.macos]
 before-all = "bash .github/workflows/scripts/before-all-macos.sh"
