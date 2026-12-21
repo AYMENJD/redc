@@ -1,14 +1,6 @@
 name: Benchmark
 
-on:
-  workflow_dispatch:
-    inputs:
-      redc_version:
-        description: Published RedC version (blank selects the latest, including prereleases)
-        type: string
-  workflow_run:
-    workflows: [Build and Publish Wheels]
-    types: [completed]
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -23,8 +15,7 @@ defaults:
 jobs:
   resolve:
     name: Resolve RedC version on PyPI
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       version: ${{ steps.resolve.outputs.version }}
@@ -35,15 +26,8 @@ jobs:
 
       - name: Resolve published wheel
         id: resolve
-        env:
-          REDC_VERSION: ${{ inputs.redc_version }}
         run: |
-          requirement=redc
-          if [[ -n "$REDC_VERSION" ]]; then
-            requirement="redc==$REDC_VERSION"
-          fi
-
-          python -I -m pip install --index-url https://pypi.org/simple --only-binary=:all: --no-deps --pre "$requirement"
+          python -I -m pip install --index-url https://pypi.org/simple --only-binary=:all: --no-deps --pre redc
           version=$(python -I -c 'from importlib.metadata import version; print(version("redc"))')
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
@@ -57,10 +41,10 @@ jobs:
       matrix:
         include:
           - os: Linux x64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             loop: asyncio
           - os: Linux x64
-            runner: ubuntu-24.04
+            runner: ubuntu-latest
             loop: uvloop
           - os: macOS arm64
             runner: macos-15

@@ -46,7 +46,7 @@ python benchmark/run.py --scenarios websocket-serial websocket sse \
 
 ## Run in GitHub Actions
 
-The [Benchmark workflow](https://github.com/AYMENJD/redc/actions/workflows/benchmark.yml) starts after a successful **Build and Publish Wheels** run. To run it on demand, select **Run workflow** and optionally set `redc_version` to a published version. The workflow resolves RedC once and installs that version from PyPI on Linux x64, macOS arm64, and Windows x64.
+Select **Run workflow** in the [Benchmark workflow](https://github.com/AYMENJD/redc/actions/workflows/benchmark.yml) to benchmark the latest compatible RedC release on PyPI, including prereleases. The workflow resolves the version once and uses it on Linux x64, macOS arm64, and Windows x64.
 
 Linux and macOS run both asyncio and uvloop. Windows runs asyncio. Each job publishes its tables, raw samples, and pip's wheel installation report. Incomplete runs keep any results they collected and fail the corresponding job. Compare clients within a job because the hosted runners use different hardware.
 
