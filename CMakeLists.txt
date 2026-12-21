@@ -68,6 +68,7 @@ if(APPLE)
   target_link_options(redc_ext PRIVATE
     "LINKER:-U,_PyUnicode_New"
     "LINKER:-U,__PyByteArray_empty_string"
+    "LINKER:-U,__PyBytes_Resize"
   )
 endif()
 
