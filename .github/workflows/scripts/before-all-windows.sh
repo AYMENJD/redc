@@ -73,9 +73,10 @@ mv ngtcp2-$NGTCP2_VERSION ngtcp2
 
 cd ngtcp2
 mkdir build && cd build
-# the crypto backend of AWS-LC is BoringSSL's
-cmake -A x64 -DENABLE_LIB_ONLY=ON -DENABLE_BORINGSSL=ON -DBORINGSSL_INCLUDE_DIR=C:/deps \
-    "-DBORINGSSL_LIBRARIES=C:/deps/lib/ssl.lib;C:/deps/lib/crypto.lib" -DCMAKE_BUILD_TYPE=Release ..
+# ngtcp2 uses its BoringSSL backend with AWS-LC.
+cmake -A x64 -DCMAKE_BUILD_TYPE=Release -DENABLE_LIB_ONLY=ON \
+    -DENABLE_OPENSSL=OFF -DENABLE_BORINGSSL=ON -DBORINGSSL_INCLUDE_DIR=C:/deps/include \
+    "-DBORINGSSL_LIBRARIES=C:/deps/lib/ssl.lib;C:/deps/lib/crypto.lib" ..
 cmake --build . --config Release --target install -j
 cd ../.. && rm -rf ngtcp2
 
