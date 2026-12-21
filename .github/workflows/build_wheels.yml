@@ -28,25 +28,30 @@ jobs:
 
       - name: Set up variables
         id: vars
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
-          gh_api() {
-            curl -s \
+          release_tag() {
+            if ! curl -fsSL \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$1/releases/latest"
+              "https://api.github.com/repos/$1/releases/latest" |
+              jq -er '.tag_name | strings | select(length > 0)'; then
+              echo "Could not resolve the latest release tag for $1" >&2
+              return 1
+            fi
           }
 
-          psl=$(gh_api rockdaboot/libpsl | jq -r .tag_name | sed 's/^v//')
-          brotli=$(gh_api google/brotli | jq -r .tag_name | sed 's/^v//')
-          zstd=$(gh_api meta/zstd | jq -r .tag_name | sed 's/^v//')
-          zlib_ng=$(gh_api zlib-ng/zlib-ng | jq -r .tag_name)
-          nghttp2=$(gh_api nghttp2/nghttp2 | jq -r .tag_name | sed 's/^v//')
-          nghttp3=$(gh_api ngtcp2/nghttp3 | jq -r .tag_name | sed 's/^v//')
-          ngtcp2=$(gh_api ngtcp2/ngtcp2 | jq -r .tag_name | sed 's/^v//')
-          awslc=$(gh_api awslabs/aws-lc | jq -r .tag_name | sed 's/^v//')
-          cares=$(gh_api c-ares/c-ares | jq -r .tag_name | sed 's/^v//')
+          psl=$(release_tag rockdaboot/libpsl | sed 's/^v//')
+          brotli=$(release_tag google/brotli | sed 's/^v//')
+          zstd=$(release_tag meta/zstd | sed 's/^v//')
+          zlib_ng=$(release_tag zlib-ng/zlib-ng)
+          nghttp2=$(release_tag nghttp2/nghttp2 | sed 's/^v//')
+          nghttp3=$(release_tag ngtcp2/nghttp3 | sed 's/^v//')
+          ngtcp2=$(release_tag ngtcp2/ngtcp2 | sed 's/^v//')
+          awslc=$(release_tag aws/aws-lc | sed 's/^v//')
+          cares=$(release_tag c-ares/c-ares | sed 's/^v//')
           curlver=$(sed -n 's/^CURL_VERSION *= *"\([^"]*\)".*/\1/p' redc/_version.py)
 
           echo "psl=$psl" >> $GITHUB_OUTPUT

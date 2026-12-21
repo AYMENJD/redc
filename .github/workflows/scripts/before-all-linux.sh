@@ -116,7 +116,7 @@ rm go.tar.gz
 export PATH="/usr/local/go/bin:$PATH"
 
 # aws-lc from source, as shared libraries with versioned names (libssl-awslc.so.1)
-wget -O aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
+wget -O aws-lc.tar.gz "https://github.com/aws/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
 tar -xzvf aws-lc.tar.gz
 rm aws-lc.tar.gz
 mv aws-lc-$AWSLC_VERSION aws-lc

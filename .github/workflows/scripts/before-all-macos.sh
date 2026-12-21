@@ -108,7 +108,7 @@ cmake --build zlib-ng/build --target install -j"$JOBS"
 rm -rf zlib-ng
 
 # aws-lc from source
-wget -O aws-lc.tar.gz "https://github.com/awslabs/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
+wget -O aws-lc.tar.gz "https://github.com/aws/aws-lc/archive/refs/tags/v$AWSLC_VERSION.tar.gz"
 tar -xzvf aws-lc.tar.gz
 rm aws-lc.tar.gz
 mv aws-lc-$AWSLC_VERSION aws-lc
