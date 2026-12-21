@@ -145,6 +145,7 @@ cd ngtcp2
 autoreconf -fi
 # the crypto backend of AWS-LC is BoringSSL's, which ngtcp2 takes through these variables
 ./configure --enable-lib-only --with-boringssl \
+  CFLAGS="${CFLAGS:--g -O2} -fPIC" \
   BORINGSSL_CFLAGS="-I$AWSLC_PREFIX/include" \
   BORINGSSL_LIBS="-L$AWSLC_PREFIX/lib64 -lssl -lcrypto"
 make -j"$JOBS"
