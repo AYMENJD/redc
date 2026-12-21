@@ -12,6 +12,7 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
+      release_tag: ${{ steps.release_tag.outputs.name }}
       psl: ${{ steps.vars.outputs.psl }}
       curl: ${{ steps.vars.outputs.curl }}
       brotli: ${{ steps.vars.outputs.brotli }}
@@ -25,6 +26,31 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+
+      - name: Check release tag
+        if: github.event_name == 'workflow_dispatch'
+        id: release_tag
+        shell: bash
+        run: |
+          version=$(python3 -c 'import runpy; print(runpy.run_path("redc/_version.py")["__version__"])')
+          tag="v$version"
+          ref="refs/tags/$tag"
+          git check-ref-format "$ref"
+
+          remote_tag=$(git ls-remote --refs origin "$ref")
+
+          if [[ -z "$remote_tag" ]]; then
+            echo "name=$tag" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git fetch --no-tags origin "$ref"
+          tagged_commit=$(git rev-parse 'FETCH_HEAD^{commit}')
+
+          if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to $tagged_commit."
+            exit 1
+          fi
 
       - name: Set up variables
         id: vars
@@ -274,3 +300,20 @@ jobs:
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  tag-release:
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ github.token }}
+
+      - name: Tag the published commit
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
