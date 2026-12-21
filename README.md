@@ -1,6 +1,8 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/AYMENJD/redc/refs/heads/main/docs/assets/redc-logo.svg" alt="RedC" width="340">
+<a href="https://red-c.pages.dev/">
+  <img src="https://raw.githubusercontent.com/AYMENJD/redc/refs/heads/main/docs/assets/redc-logo.svg" alt="RedC" width="340">
+</a>
 
 **RedC** is one of the fastest async HTTP clients for Python, powered by **libcurl**.
 
