@@ -63,6 +63,14 @@ nanobind_add_module(
 target_link_libraries(redc_ext PRIVATE CURL::libcurl)
 target_link_libraries(redc_ext_url PRIVATE CURL::libcurl)
 
+if(APPLE)
+  # These CPython symbols are absent from nanobind's Darwin linker response file.
+  target_link_options(redc_ext PRIVATE
+    "LINKER:-U,_PyUnicode_New"
+    "LINKER:-U,__PyByteArray_empty_string"
+  )
+endif()
+
 install(TARGETS redc_ext LIBRARY DESTINATION redc/)
 install(TARGETS redc_ext_url LIBRARY DESTINATION redc/)
 
