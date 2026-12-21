@@ -78,6 +78,8 @@ manylinux-aarch64-image = "manylinux2014"
 before-all = "bash .github/workflows/scripts/before-all-windows.sh"
 before-build = "pip install delvewheel"
 repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
+# CURLConfig.cmake looks up curl's static ngtcp2 dependencies again.
+config-settings = { "cmake.define.NGTCP2_USE_STATIC_LIBS" = "ON" }
 
 [tool.cibuildwheel.macos]
 before-all = "bash .github/workflows/scripts/before-all-macos.sh"
