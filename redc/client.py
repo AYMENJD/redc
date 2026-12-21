@@ -2292,6 +2292,9 @@ class Client:
             ca_bundle=None if cert else self.__ca_bundle_pem,
             pinned_public_key=self.__websocket_pinned_key,
             require_ocsp_staple=self.__websocket_require_ocsp,
+            tls_version=self.__default_tls_version,
+            tls_version_max=self.__default_tls_version_max,
+            tls_groups=self.__default_tls_groups or "",
         )
 
         if self.__websockets is None:

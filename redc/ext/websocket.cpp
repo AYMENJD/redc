@@ -18,7 +18,8 @@ class WebSocketHandle {
 
   void configure(const char *url, const py_object &headers, const char *ca, bool verify, const char *proxy,
                  const py_object &no_proxy, long timeout_ms, long connect_timeout_ms, const py_object &ca_bundle,
-                 const char *pinned_key, bool require_ocsp_staple) {
+                 const char *pinned_key, bool require_ocsp_staple, const char *tls_version,
+                 const char *tls_version_max, const char *tls_groups) {
     set(CURLOPT_URL, url);
     set(CURLOPT_PROTOCOLS_STR, "ws,wss");
     set(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
@@ -28,6 +29,7 @@ class WebSocketHandle {
     set(CURLOPT_CONNECTTIMEOUT_MS, connect_timeout_ms);
     set(CURLOPT_SSL_VERIFYPEER, verify ? 1L : 0L);
     set(CURLOPT_SSL_VERIFYHOST, verify ? 2L : 0L);
+    set_tls_options(easy_, tls_version, tls_version_max, tls_groups);
 
     if (*ca) {
       set(CURLOPT_CAINFO, ca);
@@ -234,7 +236,8 @@ void bind_websocket(nb::module_ &m) {
       .def(nb::init<>())
       .def("configure", &WebSocketHandle::configure, arg("url"), arg("headers"), arg("ca"), arg("verify"), arg("proxy"),
            arg("no_proxy").none(), arg("timeout_ms"), arg("connect_timeout_ms"), arg("ca_bundle").none(),
-           arg("pinned_key"), arg("require_ocsp_staple"))
+           arg("pinned_key"), arg("require_ocsp_staple"), arg("tls_version"), arg("tls_version_max"),
+           arg("tls_groups"))
       .def("connect", &WebSocketHandle::connect, nb::call_guard<nb::gil_scoped_release>())
       .def("interrupt", &WebSocketHandle::interrupt)
       .def("socket", &WebSocketHandle::socket)

@@ -265,6 +265,36 @@ async def test_websocket_rejects_wrong_public_key_pin(tls_server, tls_cert, back
                 pytest.fail("The WebSocket must reject a mismatched pin")
 
 
+@pytest.mark.skipif(not ssl.HAS_TLSv1_3, reason="Server must also offer TLS 1.3")
+async def test_websocket_inherits_tls_settings(tls_cert, backend):
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            version = writer.get_extra_info("ssl_object").version().encode()
+            writer.write(bytes([0x81, len(version)]) + version)
+            await writer.drain()
+            await reader.read()
+        finally:
+            writer.close()
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(tls_cert, Path(tls_cert).with_name("localhost-key.pem"))
+    context.set_ecdh_curve("prime256v1")
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0, ssl=context) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend,
+            cert=tls_cert,
+            tls_version="1.2",
+            tls_version_max="1.2",
+            tls_groups="P-256",
+        ) as client:
+            async with client.websocket(f"wss://127.0.0.1:{port}/") as socket:
+                assert await asyncio.wait_for(socket.recv(), 3) == "TLSv1.2"
+
+
 async def test_websocket_requires_ocsp_staple(tls_server, tls_cert, backend):
     async with Client(
         backend="asyncio" if backend == "async" else backend,

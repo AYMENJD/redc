@@ -2,6 +2,18 @@
 #define CURL_UTILS_H
 
 #include <curl/curl.h>
+#include <stdexcept>
+
+template <typename T>
+inline void set_required_option(CURL *easy, CURLoption option, T value) {
+  const CURLcode error = curl_easy_setopt(easy, option, value);
+
+  if (error != CURLE_OK) {
+    throw std::invalid_argument(curl_easy_strerror(error));
+  }
+}
+
+void set_tls_options(CURL *easy, const char *version, const char *version_max, const char *groups);
 
 struct CurlSlist {
   curl_slist *slist = nullptr;

@@ -31,7 +31,7 @@ void RequestBuilder::set_headers(CURL *easy, const py_object &headers, CurlSlist
   }
 
   curl_slist = build_headers(headers);
-  curl_easy_setopt(easy, CURLOPT_HTTPHEADER, curl_slist.slist);
+  set_required_option(easy, CURLOPT_HTTPHEADER, curl_slist.slist);
 }
 
 void RequestBuilder::set_cookies(CURL *easy, const py_object &cookies) {
@@ -206,10 +206,13 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
     throw std::runtime_error("curl_url(): Failed to build final URL");
   }
 
-  curl_easy_setopt(easy, CURLOPT_URL, final_url);
-
+  const CURLcode error = curl_easy_setopt(easy, CURLOPT_URL, final_url);
   curl_free(final_url);
   curl_url_cleanup(urlp);
+
+  if (error != CURLE_OK) {
+    throw std::invalid_argument(curl_easy_strerror(error));
+  }
 }
 
 void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,

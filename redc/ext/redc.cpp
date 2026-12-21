@@ -98,13 +98,21 @@ static long ip_resolve_value(const char *ip_version) {
   throw std::invalid_argument("ip_version must be one of 'any', '4', '6'");
 }
 
-static long ssl_version_bits(const char *version, const char *version_max) {
+void set_tls_options(CURL *easy, const char *version, const char *version_max, const char *groups) {
   long min_version = ssl_version_value(version, "tls_version");
   long max_version = ssl_version_value(version_max, "tls_version_max");
   if (max_version != CURL_SSLVERSION_DEFAULT) {
     max_version <<= 16;
   }
-  return min_version | max_version;
+
+  const long ssl_bits = min_version | max_version;
+  if (ssl_bits != 0) {
+    set_required_option(easy, CURLOPT_SSLVERSION, ssl_bits);
+  }
+
+  if (!isNullOrEmpty(groups)) {
+    set_required_option(easy, CURLOPT_SSL_EC_CURVES, groups);
+  }
 }
 
 static const char *get_http_version_from_bit(long version) {
@@ -1096,12 +1104,12 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
   try {
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
-    curl_easy_setopt(easy, CURLOPT_URL, url);
+    set_required_option(easy, CURLOPT_URL, url);
 
-    curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https,file");
-    curl_easy_setopt(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    set_required_option(easy, CURLOPT_PROTOCOLS_STR, pull_stream ? "http,https" : "http,https,file");
+    set_required_option(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 
-    curl_easy_setopt(easy, CURLOPT_CUSTOMREQUEST, method);
+    set_required_option(easy, CURLOPT_CUSTOMREQUEST, method);
     const long http_version_bit = get_http_version_bit(http_version);
     const CURLcode http_version_error = curl_easy_setopt(easy, CURLOPT_HTTP_VERSION, http_version_bit);
 
@@ -1109,14 +1117,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       throw std::invalid_argument(curl_easy_strerror(http_version_error));
     }
 
-    long ssl_bits = ssl_version_bits(ssl_version, ssl_version_max);
-    if (ssl_bits != 0) {
-      curl_easy_setopt(easy, CURLOPT_SSLVERSION, ssl_bits);
-    }
-
-    if (!isNullOrEmpty(tls_groups)) {
-      curl_easy_setopt(easy, CURLOPT_SSL_EC_CURVES, tls_groups);
-    }
+    set_tls_options(easy, ssl_version, ssl_version_max, tls_groups);
 
     if (keep_alive) {
       curl_easy_setopt(easy, CURLOPT_TCP_KEEPALIVE, 1L);
@@ -1164,7 +1165,6 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     if (pull_stream) {
-      curl_easy_setopt(easy, CURLOPT_PROTOCOLS_STR, "http,https");
       curl_easy_setopt(easy, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
       curl_easy_setopt(easy, CURLOPT_HEADERFUNCTION, &RedC::stream_header_callback);
 
@@ -1178,14 +1178,14 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       long max_redirs;
 
       if (nb::try_cast(allow_redirects, follow)) {
-        curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, follow ? 1L : 0L);
-        curl_easy_setopt(easy, CURLOPT_MAXREDIRS, follow ? 30L : 0L);
+        set_required_option(easy, CURLOPT_FOLLOWLOCATION, follow ? 1L : 0L);
+        set_required_option(easy, CURLOPT_MAXREDIRS, follow ? 30L : 0L);
       } else if (nb::try_cast(allow_redirects, max_redirs)) {
         if (max_redirs > 0) {
-          curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
-          curl_easy_setopt(easy, CURLOPT_MAXREDIRS, max_redirs);
+          set_required_option(easy, CURLOPT_FOLLOWLOCATION, 1L);
+          set_required_option(easy, CURLOPT_MAXREDIRS, max_redirs);
         } else {
-          curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 0L);
+          set_required_option(easy, CURLOPT_FOLLOWLOCATION, 0L);
         }
       } else {
         throw std::invalid_argument("allow_redirects must be bool or int");
@@ -1224,7 +1224,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     curl_easy_setopt(easy, CURLOPT_IPRESOLVE, ip_resolve_value(ip_version));
 
     if (!isNullOrEmpty(cert)) {
-      curl_easy_setopt(easy, CURLOPT_CAINFO, cert);
+      set_required_option(easy, CURLOPT_CAINFO, cert);
     }
 
     if (isNullOrEmpty(cert) && !ca_bundle_pem_.empty()) {
@@ -1249,8 +1249,8 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     if (!verify) {
-      curl_easy_setopt(easy, CURLOPT_SSL_VERIFYPEER, 0L);
-      curl_easy_setopt(easy, CURLOPT_SSL_VERIFYHOST, 0L);
+      set_required_option(easy, CURLOPT_SSL_VERIFYPEER, 0L);
+      set_required_option(easy, CURLOPT_SSL_VERIFYHOST, 0L);
     }
 
     if (!pinned_public_key_.empty()) {
@@ -1320,7 +1320,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     if (default_request_headers_.slist && headers.is(default_header_lines_)) {
-      curl_easy_setopt(easy, CURLOPT_HTTPHEADER, default_request_headers_.slist);
+      set_required_option(easy, CURLOPT_HTTPHEADER, default_request_headers_.slist);
     } else {
       RequestBuilder::set_headers(easy, headers, req->request_headers);
     }

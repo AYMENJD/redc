@@ -21,6 +21,6 @@ async def echo(url: str) -> None:
 
 `send()` accepts text or bytes. `recv()` returns an assembled message as `str` or `bytes`, or `None` after a peer close frame. `max_message_bytes` limits messages in both directions.
 
-The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, CA bundle, public-key pinning, OCSP stapling requirement, and default timeout.
+The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, CA bundle, public-key pinning, OCSP stapling requirement, TLS version range, TLS groups, and default timeout.
 
 See [Examples](../examples.md) for the full echo script and the [WebSocket API](../reference/streaming.md#redc.WebSocket) for the available methods.

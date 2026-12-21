@@ -24,6 +24,9 @@ class WebSocket:
         ca_bundle: bytes | None = None,
         pinned_public_key: str | None = None,
         require_ocsp_staple: bool = False,
+        tls_version: str = "default",
+        tls_version_max: str = "default",
+        tls_groups: str = "",
     ):
         native = getattr(redc_ext, "_WebSocketHandle", None)
 
@@ -56,6 +59,9 @@ class WebSocket:
             ca_bundle,
             pinned_public_key or "",
             require_ocsp_staple,
+            tls_version,
+            tls_version_max,
+            tls_groups,
         )
         self._loop = asyncio.get_running_loop()
         self._limit = min(max_message_bytes, maxsize)
