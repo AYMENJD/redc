@@ -1431,7 +1431,7 @@ void RedC::enqueue_worker_command(WorkerCommand command) {
   if (!queue_.enqueue(std::move(command))) {
     throw std::bad_alloc();
   }
-  if (polling_.load(std::memory_order_seq_cst)) {
+  if (polling_.exchange(false, std::memory_order_acq_rel)) {
     curl_multi_wakeup(multi_handle_);
   }
 }
@@ -1681,17 +1681,19 @@ void RedC::worker_loop() {
       timeout_ms = active.empty() ? MAX_POLL_MS : 100;
     }
 
-    // Publish "about to block" *before* re-checking the queue, so an enqueue()
-    // either sees polling_ == true and wakes us, or we see its item here.
-    polling_.store(true, std::memory_order_seq_cst);
-    if (queue_.size_approx() > 0) {
-      polling_.store(false, std::memory_order_seq_cst);
+    // Exchange on both sides so a producer either wakes this poll or publishes
+    // its command before the queue check. Clear with an exchange too so that a
+    // producer racing with the end of a poll also publishes to the next poll.
+    polling_.exchange(true, std::memory_order_acq_rel);
+
+    if (queue_.peek()) {
+      polling_.exchange(false, std::memory_order_acq_rel);
       continue;
     }
 
     int numfds = 0;
     curl_multi_poll(multi_handle_, nullptr, 0, static_cast<int>(timeout_ms), &numfds);
-    polling_.store(false, std::memory_order_seq_cst);
+    polling_.exchange(false, std::memory_order_acq_rel);
 
     if (!running_) {
       break;
