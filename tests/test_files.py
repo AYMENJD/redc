@@ -3,6 +3,8 @@ from email.parser import BytesParser
 from email.policy import default
 from io import BytesIO
 
+import pytest
+
 from redc import Client
 
 
@@ -56,6 +58,31 @@ async def test_file_upload_io(client):
 
     assert "file" in data["files"]
     assert data["files"]["file"] == "hello world"
+
+
+@pytest.mark.parametrize("multipart", [False, True])
+async def test_upload_reader_can_keep_buffer(client, multipart):
+    payload = b"buffer ownership test"
+    retained = []
+
+    class Reader(BytesIO):
+        def readinto(self, destination):
+            assert isinstance(destination.obj, bytearray)
+            count = super().readinto(destination)
+            retained.append(destination[:count])
+            destination.release()
+            return count
+
+    reader = Reader(payload)
+
+    if multipart:
+        response = await client.post("/post", files={"file": ("data.txt", reader)})
+        assert response.json()["files"]["file"] == payload.decode()
+    else:
+        response = await client.put("/put", data=reader)
+        assert response.json()["data"] == payload.decode()
+
+    assert b"".join(retained) == payload
 
 
 async def test_repeated_multipart_fields(backend):

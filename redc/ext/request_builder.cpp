@@ -216,7 +216,7 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
 }
 
 void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,
-                                 const py_object &files) {
+                                 const py_object &files, bool async_body) {
   py_bytes raw_bytes;
   if (!raw_data.is_none() && nb::try_cast(raw_data, raw_bytes)) {
     req->raw_data = raw_bytes;
@@ -329,7 +329,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
     }
 
     curl_easy_setopt(easy, CURLOPT_UPLOAD, 1L);
-    curl_easy_setopt(easy, CURLOPT_READFUNCTION, &RedC::read_callback);
+    curl_easy_setopt(easy, CURLOPT_READFUNCTION, async_body ? &RedC::read_async_body : &RedC::read_callback);
     curl_easy_setopt(easy, CURLOPT_READDATA, req);
 
     if (nb::hasattr(data, "__len__")) {

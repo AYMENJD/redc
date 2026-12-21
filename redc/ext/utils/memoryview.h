@@ -7,8 +7,8 @@ namespace nb = nanobind;
 #endif
 
 // nanobind's memoryview wrapper does not expose FromMemory (no owner /
-// keep-alive). This is only used synchronously inside curl read callbacks,
-// where `mem` is valid for the duration of the call.
+// keep-alive). Only RedC's AsyncBody reader uses this view synchronously
+// while libcurl's buffer is valid.
 inline nb::memoryview mv_from_buffer(void *mem, Py_ssize_t size) {
   PyObject *ptr = PyMemoryView_FromMemory(reinterpret_cast<char *>(mem), size, PyBUF_WRITE);
 

@@ -18,7 +18,7 @@ class RequestBuilder {
   static void set_params(CURL *easy, const char *url, const py_object &params);
 
   static void set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,
-                          const py_object &files);
+                          const py_object &files, bool async_body);
 
  private:
   static void handle_mime_content(Request *req, curl_mimepart *part, const nanobind::handle &content);

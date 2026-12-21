@@ -256,7 +256,7 @@ class RedC {
                     const char *proxy_url, const char *no_proxy, const bool &no_proxy_set, const char *interface_name,
                     const char *unix_socket, const char *ip_version, const py_object &auth, const bool &verify,
                     const char *cert, const py_object &stream_callback, const py_object &progress_callback,
-                    const bool &verbose, const bool &keep_alive, const char *tls_groups);
+                    const bool &verbose, const bool &keep_alive, const char *tls_groups, bool async_body);
 
   friend class RequestBuilder;
   friend int redc_tp_traverse(PyObject *, visitproc, void *);
@@ -267,6 +267,7 @@ class RedC {
   static int timer_callback(CURLM *multi, long timeout_ms, void *userp);
 
   static size_t read_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
+  static size_t read_async_body(char *buffer, size_t size, size_t nitems, Request *request);
   static size_t mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg);
   static size_t header_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
   static size_t stream_header_callback(char *buffer, size_t size, size_t nitems, Request *request);

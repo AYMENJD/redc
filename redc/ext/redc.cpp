@@ -1082,7 +1082,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
                         const bool &no_proxy_set, const char *interface_name, const char *unix_socket,
                         const char *ip_version, const py_object &auth, const bool &verify, const char *cert,
                         const py_object &stream_callback, const py_object &progress_callback, const bool &verbose,
-                        const bool &keep_alive, const char *tls_groups) {
+                        const bool &keep_alive, const char *tls_groups, bool async_body) {
   std::unique_lock<std::mutex> worker_lock(worker_queue_mutex_, std::defer_lock);
   if (threaded_mode_) {
     worker_lock.lock();
@@ -1325,7 +1325,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       RequestBuilder::set_headers(easy, headers, req->request_headers);
     }
 
-    RequestBuilder::set_payload(easy, req.get(), raw_data, data, files);
+    RequestBuilder::set_payload(easy, req.get(), raw_data, data, files, async_body);
 
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, req.get());
 
@@ -1788,42 +1788,76 @@ static void record_python_error(Request *req, nb::python_error &e) {
   }
 }
 
-size_t RedC::read_callback(char *buffer, size_t size, size_t nitems, Request *clientp) {
+size_t RedC::read_async_body(char *buffer, size_t size, size_t nitems, Request *request) {
   acq_gil gil;
-  if (!gil.is_valid() || clientp->body_stream.is_none()) {
+  if (!gil.is_valid() || request->body_stream.is_none()) {
     return 0;  // end of input
   }
 
   try {
     auto memview = mv_from_buffer(buffer, size * nitems);
-    auto result = clientp->body_stream_readinto(memview);
+    auto result = request->body_stream_readinto(memview);
     return nb::cast<curl_off_t>(result);
   } catch (nb::python_error &e) {
-    record_python_error(clientp, e);
+    record_python_error(request, e);
+    return CURL_READFUNC_ABORT;
+  } catch (...) {
     return CURL_READFUNC_ABORT;
   }
 }
 
-size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg) {
-  auto *stream = static_cast<MimeStream *>(arg);
-
+static size_t read_owned_upload(char *buffer, size_t capacity, const py_object &readinto, Request *request) {
   acq_gil gil;
   if (!gil.is_valid()) {
     return CURL_READFUNC_ABORT;
   }
 
   try {
-    auto memview = mv_from_buffer(buffer, size * nitems);
-    auto result = stream->readinto(memview);
-    return nb::cast<size_t>(result);
-  } catch (nb::python_error &e) {
-    if (stream->request) {
-      record_python_error(stream->request, e);
+    auto storage = nb::steal<py_object>(PyByteArray_FromStringAndSize(nullptr, capacity));
+    if (!storage.is_valid()) {
+      nb::detail::raise_python_error();
     }
+
+    char *staging = PyByteArray_AS_STRING(storage.ptr());
+    // A custom reader can inspect the destination before filling it.
+    std::memset(staging, 0, capacity);
+
+    // Keep the bytearray pinned even if readinto releases the view it receives.
+    auto owner = nb::steal<py_object>(PyMemoryView_FromObject(storage.ptr()));
+    if (!owner.is_valid()) {
+      nb::detail::raise_python_error();
+    }
+
+    auto destination = nb::steal<py_object>(PyMemoryView_FromObject(owner.ptr()));
+    if (!destination.is_valid()) {
+      nb::detail::raise_python_error();
+    }
+
+    const size_t written = nb::cast<size_t>(readinto(destination));
+    if (written == CURL_READFUNC_ABORT || written == CURL_READFUNC_PAUSE) {
+      return written;
+    }
+    if (written > capacity) {
+      return CURL_READFUNC_ABORT;
+    }
+
+    std::memcpy(buffer, staging, written);
+    return written;
+  } catch (nb::python_error &e) {
+    record_python_error(request, e);
     return CURL_READFUNC_ABORT;
   } catch (...) {
     return CURL_READFUNC_ABORT;
   }
+}
+
+size_t RedC::read_callback(char *buffer, size_t size, size_t nitems, Request *request) {
+  return read_owned_upload(buffer, size * nitems, request->body_stream_readinto, request);
+}
+
+size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg) {
+  auto *stream = static_cast<MimeStream *>(arg);
+  return read_owned_upload(buffer, size * nitems, stream->readinto, stream->request);
 }
 
 size_t RedC::header_callback(char *buffer, size_t size, size_t nitems, Request *clientp) {
@@ -2184,7 +2218,7 @@ NB_MODULE(redc_ext, m) {
            arg("no_proxy_set") = false, arg("interface") = "", arg("unix_socket") = "", arg("ip_version") = "any",
            arg("auth") = nb::none(), arg("verify") = true, arg("cert") = "", arg("stream_callback") = nb::none(),
            arg("progress_callback") = nb::none(), arg("verbose") = false, arg("keep_alive") = true,
-           arg("tls_groups") = "")
+           arg("tls_groups") = "", arg("async_body") = false)
       .def("get_cookies", &RedC::get_cookies, arg("netscape") = false)
       .def("clear_cookies", &RedC::clear_cookies)
       .def("curl_version", &RedC::redc_curl_version, nb::call_guard<nb::gil_scoped_release>())

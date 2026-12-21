@@ -924,6 +924,8 @@ class Client:
             verbose=self.verbose or verbose,
             keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
             tls_groups=tls_groups or "",
+            async_body=data is not None
+            and (type(data) is _UploadTransfer or type(data) is _SizedUploadTransfer),
         )
         try:
             result = await future
