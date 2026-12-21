@@ -136,12 +136,16 @@ def tls_cert():
     return str(CERT_DIR / "localhost.pem")
 
 
-@pytest_asyncio.fixture(scope="session")
-async def tls_server(tls_cert):
+@pytest.fixture(scope="session")
+def tls_context(tls_cert):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(tls_cert, CERT_DIR / "localhost-key.pem")
+    return context
 
-    server = await asyncio.start_server(_reply_ok, "127.0.0.1", 0, ssl=context)
+
+@pytest_asyncio.fixture(scope="session")
+async def tls_server(tls_context):
+    server = await asyncio.start_server(_reply_ok, "127.0.0.1", 0, ssl=tls_context)
     port = server.sockets[0].getsockname()[1]
 
     yield f"https://127.0.0.1:{port}"
