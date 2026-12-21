@@ -1,0 +1,3 @@
+# Count only the package source in GitHub language statistics.
+* -linguist-detectable
+redc/** !linguist-detectable
