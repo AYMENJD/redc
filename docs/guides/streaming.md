@@ -17,7 +17,9 @@ async with client.stream("GET", url) as response:
     print(total, response.trailers)
 ```
 
-The body has a single consumer. RedC pauses delivery when queued data reaches `max_buffer_bytes`, with room for at least one libcurl callback block. Libcurl may hold its own pending data. Exiting the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted. Use `timeout=(None, connect_timeout)` to run a stream without a total deadline.
+The body has a single consumer. RedC pauses delivery when queued data reaches `max_buffer_bytes`, with room for at least one libcurl callback block. Libcurl may hold its own pending data. Exiting the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted.
+
+Use `timeout=30` to set a 30-second deadline for the whole stream, or `timeout=(None, 5)` to cap connection setup at five seconds and leave the stream open without a total deadline.
 
 ## Download callbacks
 
@@ -88,6 +90,6 @@ async with client.sse(url, read_timeout=60) as events:
         print(event.event, event.id, event.data)
 ```
 
-The client checks the response media type and parses UTF-8 events. `event.json()` parses JSON data when applicable. `read_timeout` measures time waiting for body bytes, so heartbeat comments also keep the stream alive. The default SSE request has no total deadline. Each context opens one connection, with reconnection left to the caller.
+The client checks the response media type and parses UTF-8 events. `event.json()` parses JSON data when applicable. `read_timeout` measures time waiting for body bytes, so heartbeat comments also keep the stream alive. The default SSE request has no total deadline. Set `timeout=30` to give the entire event stream a 30-second deadline. Each context opens one connection, with reconnection left to the caller.
 
 See [Examples](../examples.md) for complete scripts and the [API reference](../reference/streaming.md) for the streaming types.

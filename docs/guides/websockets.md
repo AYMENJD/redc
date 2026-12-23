@@ -23,4 +23,6 @@ async def echo(url: str) -> None:
 
 The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, CA bundle, public-key pinning, OCSP stapling requirement, TLS version range, TLS groups, and default timeout.
 
+Set `client.websocket(url, timeout=10)` to give the handshake ten seconds. To limit how long you wait for a message, wrap `socket.recv()` with `asyncio.wait_for()` as shown above.
+
 See [Examples](../examples.md) for the full echo script and the [WebSocket API](../reference/streaming.md#redc.WebSocket) for the available methods.

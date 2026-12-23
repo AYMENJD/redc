@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from redc import Client
-from redc.exceptions import HTTPError, PartialFileError
+from redc.exceptions import HTTPError, OperationTimedoutError, PartialFileError
 
 
 @pytest.mark.parametrize("finish_early", [False, True])
@@ -41,7 +41,7 @@ async def test_async_stream_headers_backpressure_and_trailers(backend, finish_ea
                 "GET",
                 f"http://127.0.0.1:{port}/",
                 max_buffer_bytes=4096,
-                timeout=(3, 1),
+                timeout=(None, 1),
             ) as response:
                 assert response.status_code == 200
                 assert "link" not in response.headers
@@ -61,6 +61,33 @@ async def test_async_stream_headers_backpressure_and_trailers(backend, finish_ea
                     assert response.completed_response.queue_time_us >= 0
 
             release_body.set()
+
+
+async def test_stream_timeout_covers_the_body(backend):
+    async def handle(reader, writer):
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nfirst")
+            await writer.drain()
+            await asyncio.wait_for(reader.read(), 3)
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(handle, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend,
+            http_version="1.1",
+        ) as client:
+            async with client.stream(
+                "GET", f"http://127.0.0.1:{port}/", timeout=0.5
+            ) as response:
+                chunks = response.iter_bytes()
+                assert await anext(chunks) == b"first"
+
+                with pytest.raises(OperationTimedoutError):
+                    await asyncio.wait_for(anext(chunks), 2)
 
 
 async def test_stream_errors_during_iteration(backend):

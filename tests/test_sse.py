@@ -1,9 +1,12 @@
 import asyncio
 
+import pytest
+
 from redc import Client
 
 
-async def test_sse_parses_split_lines_and_utf8(backend):
+@pytest.mark.parametrize("timeout_kwargs", [{}, {"timeout": 2}])
+async def test_sse_parses_split_lines_and_utf8(backend, timeout_kwargs):
     chunks = [
         b"\xef\xbb",
         b'\xbfid: first\r\ndata: {"value": "caf\xc3',
@@ -35,7 +38,7 @@ async def test_sse_parses_split_lines_and_utf8(backend):
             http_version="1.1",
         ) as client:
             async with client.sse(
-                f"http://127.0.0.1:{port}/", read_timeout=2
+                f"http://127.0.0.1:{port}/", read_timeout=2, **timeout_kwargs
             ) as events:
                 first, second = [event async for event in events]
 

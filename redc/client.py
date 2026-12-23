@@ -46,6 +46,30 @@ def _check_ip_version(value: str) -> None:
     assert value in _IP_VERSIONS, "ip_version must be one of 'any', '4', '6'"
 
 
+def _timeout_ms(
+    timeout: float | tuple[float, float], *, allow_zero: bool = False
+) -> tuple[int, int]:
+    if isinstance(timeout, tuple):
+        total, connect = timeout
+    else:
+        total, connect = timeout, 0.0
+        allow_zero = False
+
+    if total < 0 or (total == 0 and not allow_zero):
+        raise ValueError("timeout must be greater than 0")
+
+    if connect < 0:
+        raise ValueError("connect_timeout must be 0 or greater")
+
+    if total and connect > total:
+        raise ValueError("connect_timeout must be less than or equal to timeout")
+
+    total_ms = max(1, int(total * 1000)) if total else 0
+    connect_ms = max(1, int(connect * 1000)) if connect else 0
+
+    return total_ms, connect_ms
+
+
 class Client:
     """RedC client for making HTTP requests"""
 
@@ -70,7 +94,7 @@ class Client:
         pool_min_size: int = 16,
         pool_max_size: int = 512,
         backend: Literal["threaded", "asyncio"] = "asyncio",
-        timeout: tuple[float, float] = (30.0, 0.0),
+        timeout: float | tuple[float, float] = 30,
         cert: str | None = None,
         verbose: bool | None = None,
         raise_for_status: bool = False,
@@ -187,9 +211,9 @@ class Client:
 
                 Default is ``asyncio``. Use ``threaded`` with the default Windows event loop.
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds.
-                Default is ``(30.0, 0.0)``
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set
+                a separate connection timeout. Default is ``30``.
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification.
@@ -231,9 +255,6 @@ class Client:
         _check_ip_version(ip_version)
         assert isinstance(no_proxy, (str, type(None))), "no_proxy must be string"
         assert isinstance(cert, (str, type(None))), "cert must be string"
-        assert isinstance(timeout, tuple) and len(timeout) == 2, (
-            "timeout must be a tuple of (total_timeout, connect_timeout)"
-        )
         assert isinstance(verbose, (bool, type(None))), "verbose must be bool or None"
         assert isinstance(raise_for_status, bool), "raise_for_status must be bool"
         assert isinstance(keep_alive, bool), "keep_alive must be bool"
@@ -281,7 +302,8 @@ class Client:
         self.__default_ip_version = ip_version
         self.__default_no_proxy = no_proxy
         self.__allowed_http_versions_set = set(self.allowed_http_versions)
-        self.__timeout = timeout
+        self.__timeout_ms = _timeout_ms(timeout, allow_zero=True)
+        self.__timeout = timeout if isinstance(timeout, tuple) else (timeout, 0.0)
 
         if ca_bundle is None:
             self.__cert = cert if isinstance(cert, str) else trustifi.where()
@@ -488,7 +510,12 @@ class Client:
         max_event_bytes: int = 1 << 20,
         **kwargs: Any,
     ) -> AsyncIterator[AsyncIterator[ServerSentEvent]]:
-        """Consume a server-sent event stream over HTTP."""
+        """Consume a server-sent event stream over HTTP.
+
+        Set ``timeout`` in seconds for a total transfer deadline. Omit it to keep
+        the stream open without a total deadline. ``read_timeout`` limits the wait
+        for body bytes.
+        """
 
         if read_timeout is not None and read_timeout <= 0:
             raise ValueError("read_timeout must be positive")
@@ -530,22 +557,28 @@ class Client:
         method: str,
         url: str,
         *,
+        timeout: float | tuple[float | None, float] | None = None,
         max_buffer_bytes: int = 262144,
         **kwargs: Any,
     ) -> AsyncIterator[StreamResponse]:
-        """Open an HTTP response and consume its body with an async iterator."""
+        """Open an HTTP response and consume its body with an async iterator.
+
+        ``timeout`` sets the total transfer deadline in seconds. ``None`` uses the
+        client default. Use ``(None, connect)`` for a stream without a total deadline.
+        """
 
         if not isinstance(max_buffer_bytes, int) or max_buffer_bytes <= 0:
             raise ValueError("max_buffer_bytes must be a positive integer")
 
-        stream_timeout = kwargs.get("timeout")
-
-        if stream_timeout is not None and stream_timeout[0] is None:
-            kwargs["timeout"] = (0, stream_timeout[1])
+        if isinstance(timeout, tuple):
+            total, connect = timeout
+            timeout = (0 if total is None else total, connect)
 
         transfer = _StreamTransfer(max_buffer_bytes, self.__redc_ext.resume_stream)
         transfer.task = asyncio.create_task(
-            self.request(method, url, stream_callback=transfer, **kwargs)
+            self.request(
+                method, url, timeout=timeout, stream_callback=transfer, **kwargs
+            )
         )
         transfer.task.add_done_callback(lambda _: transfer.changed.set())
 
@@ -624,7 +657,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -707,9 +740,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -878,17 +911,15 @@ class Client:
                 headers = {}
             headers["Content-Type"] = "application/json"
 
-        timeout, connect_timeout = timeout if timeout is not None else self.__timeout
+        if timeout is None:
+            timeout_ms, connect_timeout_ms = self.__timeout_ms
 
-        if timeout <= 0 and (
-            timeout != 0 or not isinstance(stream_callback, _StreamTransfer)
-        ):
-            raise ValueError("timeout must be greater than 0")
-
-        if connect_timeout < 0:
-            raise ValueError("connect_timeout must be 0 or greater")
-        elif connect_timeout > timeout and timeout:
-            raise ValueError("connect_timeout must be less than `timeout` argument")
+            if timeout_ms == 0 and not isinstance(stream_callback, _StreamTransfer):
+                raise ValueError("timeout must be greater than 0")
+        else:
+            timeout_ms, connect_timeout_ms = _timeout_ms(
+                timeout, allow_zero=isinstance(stream_callback, _StreamTransfer)
+            )
 
         headers = self.__build_headers(headers)
 
@@ -907,8 +938,8 @@ class Client:
             http_version=http_version or self.__default_http_version,
             tls_version=tls_version,
             tls_version_max=tls_version_max,
-            timeout_ms=int(timeout * 1000),
-            connect_timeout_ms=int(connect_timeout * 1000),
+            timeout_ms=timeout_ms,
+            connect_timeout_ms=connect_timeout_ms,
             allow_redirects=allow_redirects,
             proxy_url=proxy_url,
             no_proxy="" if no_proxy is None else no_proxy,
@@ -953,7 +984,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -1009,9 +1040,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -1112,7 +1143,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -1166,9 +1197,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -1307,7 +1338,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -1391,9 +1422,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -1543,7 +1574,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -1627,9 +1658,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -1779,7 +1810,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -1863,9 +1894,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -1969,7 +2000,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -2025,9 +2056,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -2128,7 +2159,7 @@ class Client:
         tls_version: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_version_max: Literal["default", "1.0", "1.1", "1.2", "1.3"] | None = None,
         tls_groups: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
         proxy_url: str = "",
         no_proxy: str | None = None,
@@ -2182,9 +2213,9 @@ class Client:
                 Key exchange groups for TLS, colon-separated, most preferred first.
                 When ``None``, uses the client-level default. Default is ``None``
 
-            timeout (``tuple``, *optional*):
-                A tuple of ``(total_timeout, connect_timeout)`` in seconds to override the default timeout.
-                If ``None``, the default timeout specified in ``Client`` is used.
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds. Use ``(total, connect)`` to set a
+                separate connection timeout. ``None`` uses the client default.
 
             allow_redirects (``bool`` | ``int``, *optional*):
                 Whether to follow HTTP redirects. ``True`` enables redirects with a default limit of ``30``.
@@ -2269,10 +2300,14 @@ class Client:
         cert: str | None = None,
         proxy_url: str = "",
         no_proxy: str | None = None,
-        timeout: tuple[float, float] | None = None,
+        timeout: float | tuple[float, float] | None = None,
         max_message_bytes: int = 16 * 1024 * 1024,
     ) -> AsyncIterator[WebSocket]:
-        """Connect to an absolute ws:// or wss:// URL."""
+        """Connect to an absolute ws:// or wss:// URL.
+
+        ``timeout`` sets the handshake deadline in seconds. ``None`` uses the
+        client default.
+        """
 
         if self.__websocket_closing or not self.is_running:
             raise RuntimeError("Client is closed")
@@ -2282,6 +2317,11 @@ class Client:
         if parsed.scheme not in ("ws", "wss") or not parsed.hostname:
             raise ValueError("websocket requires an absolute ws:// or wss:// URL")
 
+        if timeout is None:
+            timeout = self.__timeout
+        elif not isinstance(timeout, tuple):
+            timeout = (timeout, 0.0)
+
         ws = WebSocket(
             url,
             self.__build_headers(headers),
@@ -2289,7 +2329,7 @@ class Client:
             verify,
             proxy_url,
             self.__default_no_proxy if no_proxy is None else no_proxy,
-            self.__timeout if timeout is None else timeout,
+            timeout,
             max_message_bytes,
             ca_bundle=None if cert else self.__ca_bundle_pem,
             pinned_public_key=self.__websocket_pinned_key,

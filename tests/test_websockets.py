@@ -101,7 +101,9 @@ async def test_websocket_fragments_messages_and_close(
             if pin
             else None,
         ) as client:
-            async with client.websocket(f"{scheme}://127.0.0.1:{port}/") as socket:
+            async with client.websocket(
+                f"{scheme}://127.0.0.1:{port}/", timeout=3
+            ) as socket:
                 assert await asyncio.wait_for(socket.recv(), 3) == "héllo"
                 await asyncio.wait_for(socket.send(binary), 3)
                 assert await asyncio.wait_for(socket.recv(), 3) == b"abc"

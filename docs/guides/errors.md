@@ -16,7 +16,7 @@ A connection failure sets `status_code` to `-1`. `raise_for_status()` then raise
 from redc.exceptions import CouldntConnectError, OperationTimedoutError
 
 try:
-    await client.get("https://example.com", timeout=(5.0, 2.0))
+    await client.get("https://example.com", timeout=5)
 except OperationTimedoutError as exc:
     print(exc)
 except CouldntConnectError as exc:
@@ -25,4 +25,4 @@ except CouldntConnectError as exc:
 
 `UnsupportedProtocolError` is what you get for a scheme other than `http`, `https`, or `file`, and for a redirect that leaves HTTP.
 
-`timeout=(total, connect)` is in seconds. The connect value is the cap for the dial. The total covers the whole transfer, including the body.
+`timeout=5` gives the whole transfer five seconds, including the response body. `timeout=(5, 2)` also caps connection setup at two seconds.
