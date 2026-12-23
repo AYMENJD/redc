@@ -84,9 +84,9 @@ from redc import Client
 
 async def main() -> None:
     async with Client(backend="threaded") as client:
-        async with client.sse("https://httpcan.org/sse/5", read_timeout=10) as events:
-            event = await anext(events)
-            print(event.json()["message"])
+        async with client.sse("https://httpcan.org/sse/5", read_timeout=30) as events:
+            async for event in events:
+                print(event)
 
 
 asyncio.run(main())
