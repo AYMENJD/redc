@@ -176,7 +176,8 @@ async def test_default_headers_are_normalized(recorder):
         assert b"\r\nx-number: 0\r\n" in head
         assert b"\r\nx-empty:" in head
 
-    assert [b"x-bytes: value\r\n" in r for r in recorder.requests] == [True] * 3 + [False]
+    kept = [b"x-bytes: value\r\n" in request for request in recorder.requests]
+    assert kept == [True, True, True, False]
     assert b"\r\nx-bytes: b\r\n" in recorder.requests[3]
 
 

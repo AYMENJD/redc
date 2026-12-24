@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <list>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <thread>
 #include <vector>
@@ -213,13 +215,11 @@ struct Result {
   py_object cancelled_future{};
 };
 
-struct SocketChange {
-  int old_what;
-  int new_what;
-};
-
-struct SocketState {
-  int poll_what{0};
+struct SocketWatch {
+  int wanted{0};           // events libcurl waits for, none while the connection is idle
+  int watched{0};          // events registered on the loop
+  bool connection{false};  // close_socket_callback() reports when it is closed
+  bool changed{false};     // listed in changed_sockets_
 };
 
 class RedC {
@@ -266,6 +266,8 @@ class RedC {
 
  private:
   static int socket_callback(CURL *e, curl_socket_t s, int what, void *userp, void *socketp);
+  static int open_socket_callback(void *userp, curl_socket_t s, curlsocktype purpose);
+  static int close_socket_callback(void *userp, curl_socket_t s);
   static int timer_callback(CURLM *multi, long timeout_ms, void *userp);
 
   static size_t read_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
@@ -301,8 +303,12 @@ class RedC {
   void run_socket_action(curl_socket_t s, int ev_bitmask);
   void run_socket_action_cleanup();
   void schedule_timer(long timeout_ms);
+  void start_timer(long timeout_ms);
   void on_timer_event();
+  void on_tick();
   void apply_socket_changes();
+  void watch_socket(curl_socket_t s, SocketWatch &watch, int events);
+  void forget_socket(curl_socket_t s);
 
   py_dict parse_cookie_string(const char *cookie_line);
 
@@ -330,7 +336,6 @@ class RedC {
   bool threaded_mode_;
   bool kicking_{false};
   bool deferred_zero_{false};
-  bool zero_timer_pending_{false};
 
   py_object asyncio_;
   py_object loop_;
@@ -344,9 +349,15 @@ class RedC {
   py_object loop_call_later_;
   py_object headers_cls_;
 
+  using Clock = std::chrono::steady_clock;
+
+  std::optional<Clock::time_point> timer_due_;  // when libcurl wants to run again
+  Clock::time_point timer_at_;                  // when timer_handle_ fires
   py_object timer_handle_{nb::none()};
+  py_object tick_handle_{nb::none()};  // runs libcurl on the next loop iteration
   py_object socket_event_callback_;
   py_object timer_event_callback_;
+  py_object tick_callback_;
   py_object drain_callback_;
 
   py_object default_header_lines_;
@@ -365,7 +376,8 @@ class RedC {
 
   ankerl::unordered_dense::map<CURL *, std::unique_ptr<Request>> active_requests_;
   std::vector<Result> completed_batch_;
-  ankerl::unordered_dense::map<curl_socket_t, SocketChange> pending_socket_changes_;
+  ankerl::unordered_dense::map<curl_socket_t, SocketWatch> sockets_;
+  std::vector<curl_socket_t> changed_sockets_;
 };
 
 #endif  // REDC_H

@@ -9,6 +9,9 @@
 #include <new>
 #include <sstream>
 #include <stdexcept>
+#ifndef _WIN32
+#  include <unistd.h>
+#endif
 
 static CurlGlobalInit g;
 
@@ -163,6 +166,7 @@ RedC::RedC(const long &read_buffer_size, const bool &persist_cookies, const long
 
       socket_event_callback_ = nb::cpp_function([this](int fd, int action) { this->on_socket_event(fd, action); });
       timer_event_callback_ = nb::cpp_function([this]() { this->on_timer_event(); });
+      tick_callback_ = nb::cpp_function([this]() { this->on_tick(); });
     } else {
       drain_callback_ = nb::cpp_function([this, alive = alive_]() {
         if (alive->load(std::memory_order_acquire)) {
@@ -298,6 +302,13 @@ void RedC::release_handle(CURL *easy) {
   handle_pool_.enqueue(easy);
 }
 
+static void cancel_handle(py_object &handle) {
+  if (!handle.is_none()) {
+    handle.attr("cancel")();
+    handle = nb::none();
+  }
+}
+
 void RedC::close() {
   {
     // Stop accepting commands before joining the worker or cleaning up curl.
@@ -323,12 +334,13 @@ void RedC::close() {
   } else {
     acq_gil gil;
 
-    if (gil.is_valid() && !timer_handle_.is_none()) {
-      try {
-        timer_handle_.attr("cancel")();
-      } catch (...) {
+    if (gil.is_valid()) {
+      for (py_object *handle : {&timer_handle_, &tick_handle_}) {
+        try {
+          cancel_handle(*handle);
+        } catch (...) {
+        }
       }
-      timer_handle_ = nb::none();
     }
 
     for (auto &[easy_handle, request_ptr] : active_requests_) {
@@ -349,6 +361,11 @@ void RedC::close() {
   if (multi_handle_) {
     curl_multi_cleanup(multi_handle_);
     multi_handle_ = nullptr;
+  }
+
+  // Nothing of this client may stay on the loop.
+  while (!sockets_.empty()) {
+    forget_socket(sockets_.begin()->first);
   }
 
   CURL *easy;
@@ -491,77 +508,123 @@ void RedC::clear_cookies() {
   release_handle(easy);
 }
 
-void RedC::apply_socket_changes() {
-  for (auto &[s, change] : pending_socket_changes_) {
-    bool want_read = (change.new_what & CURL_POLL_IN);
-    bool has_read = (change.old_what & CURL_POLL_IN);
+// Tells the loop which events to watch a socket for.
+void RedC::watch_socket(curl_socket_t s, SocketWatch &watch, int events) {
+  const int added = events & ~watch.watched;
+  const int removed = watch.watched & ~events;
 
-    if (want_read && !has_read) {
-      loop_add_reader_(s, socket_event_callback_, s, CURL_CSELECT_IN);
-    } else if (!want_read && has_read) {
-      loop_remove_reader_(s);
+  // Recorded first, so that a loop that fails is not asked for the same again.
+  watch.watched = events;
+
+  if (added & CURL_POLL_IN) {
+    loop_add_reader_(s, socket_event_callback_, s, CURL_CSELECT_IN);
+  } else if (removed & CURL_POLL_IN) {
+    loop_remove_reader_(s);
+  }
+
+  if (added & CURL_POLL_OUT) {
+    loop_add_writer_(s, socket_event_callback_, s, CURL_CSELECT_OUT);
+  } else if (removed & CURL_POLL_OUT) {
+    loop_remove_writer_(s);
+  }
+}
+
+void RedC::apply_socket_changes() {
+  for (const curl_socket_t s : changed_sockets_) {
+    auto it = sockets_.find(s);
+
+    if (it == sockets_.end()) {
+      continue;
     }
 
-    bool want_write = (change.new_what & CURL_POLL_OUT);
-    bool has_write = (change.old_what & CURL_POLL_OUT);
+    SocketWatch &watch = it->second;
+    watch.changed = false;
 
-    if (want_write && !has_write) {
-      loop_add_writer_(s, socket_event_callback_, s, CURL_CSELECT_OUT);
-    } else if (!want_write && has_write) {
-      loop_remove_writer_(s);
+    if (watch.wanted) {
+      watch_socket(s, watch, watch.wanted);
+    } else {
+      // The connection is idle. Its next request usually comes soon and waits
+      // for the same event, so do not make the loop forget the socket.
+      watch_socket(s, watch, watch.watched & CURL_POLL_IN);
     }
   }
 
-  pending_socket_changes_.clear();
+  changed_sockets_.clear();
 }
 
-int RedC::socket_callback(CURL *e, curl_socket_t s, int what, void *userp, void *socketp) {
+int RedC::socket_callback(CURL *, curl_socket_t s, int what, void *userp, void *) {
   RedC *self = static_cast<RedC *>(userp);
-  SocketState *state = static_cast<SocketState *>(socketp);
 
   if (what == CURL_POLL_REMOVE) {
-    acq_gil gil;
-    if (!gil.is_valid()) {
-      delete state;
-      self->pending_socket_changes_.erase(s);
+    auto it = self->sockets_.find(s);
+
+    if (it == self->sockets_.end()) {
       return 0;
     }
 
-    try {
-      if (state) {
-        if (state->poll_what & CURL_POLL_IN) {
-          self->loop_remove_reader_(s);
-        }
-        if (state->poll_what & CURL_POLL_OUT) {
-          self->loop_remove_writer_(s);
-        }
-        delete state;
-      }
-
-      self->pending_socket_changes_.erase(s);
-    } catch (nb::python_error &e) {
-      // e.g. the loop is closed: report, but never unwind through libcurl
-      e.discard_as_unraisable("RedC.socket_callback");
+    if (!it->second.connection) {
+      // Such as a resolver's socket, which libcurl closes without telling us.
+      self->forget_socket(s);
+      return 0;
     }
-    return 0;
+
+    what = 0;
   }
 
-  int old_what = state ? state->poll_what : 0;
+  SocketWatch &watch = self->sockets_[s];
+  watch.wanted = what;
 
-  auto it = self->pending_socket_changes_.find(s);
-  if (it == self->pending_socket_changes_.end()) {
-    self->pending_socket_changes_[s] = {old_what, what};
-  } else {
-    it->second.new_what = what;
-  }
-
-  if (!state) {
-    curl_multi_assign(self->multi_handle_, s, new SocketState{what});
-  } else {
-    state->poll_what = what;
+  if (!watch.changed) {
+    watch.changed = true;
+    self->changed_sockets_.push_back(s);
   }
 
   return 0;
+}
+
+void RedC::forget_socket(curl_socket_t s) {
+  auto it = sockets_.find(s);
+
+  if (it == sockets_.end()) {
+    return;
+  }
+
+  SocketWatch watch = it->second;
+  sockets_.erase(it);
+
+  if (!watch.watched) {
+    return;
+  }
+
+  acq_gil gil;
+  if (!gil.is_valid()) {
+    return;
+  }
+
+  try {
+    watch_socket(s, watch, 0);
+  } catch (nb::python_error &e) {
+    // A client can outlive its loop, which has dropped its sockets by then.
+    if (running_) {
+      e.discard_as_unraisable("RedC.forget_socket");
+    }
+  } catch (...) {
+  }
+}
+
+int RedC::open_socket_callback(void *userp, curl_socket_t s, curlsocktype) {
+  // Drop what an earlier socket with the same number may have left.
+  static_cast<RedC *>(userp)->sockets_[s] = SocketWatch{0, 0, true, false};
+  return CURL_SOCKOPT_OK;
+}
+
+int RedC::close_socket_callback(void *userp, curl_socket_t s) {
+  static_cast<RedC *>(userp)->forget_socket(s);
+#ifdef _WIN32
+  return ::closesocket(s);
+#else
+  return ::close(s);
+#endif
 }
 
 int RedC::timer_callback(CURLM *multi, long timeout_ms, void *userp) {
@@ -623,37 +686,77 @@ void RedC::on_socket_event(int fd, int action) {
     return;
   }
 
+  auto it = sockets_.find(fd);
+
+  if (it != sockets_.end() && !it->second.wanted) {
+    // An idle connection got data or was closed. libcurl checks for that before
+    // it uses the connection again.
+    watch_socket(fd, it->second, 0);
+    return;
+  }
+
   run_socket_action(fd, action);
 }
 
-void RedC::on_timer_event() {
-  zero_timer_pending_ = false;
+void RedC::on_tick() {
+  tick_handle_ = nb::none();
 
-  if (!running_) {
+  if (running_) {
+    run_socket_action(CURL_SOCKET_TIMEOUT, 0);
+  }
+}
+
+void RedC::on_timer_event() {
+  timer_handle_ = nb::none();
+
+  if (!running_ || !timer_due_) {
     return;
   }
 
+  // The deadline may have moved since the timer was started.
+  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(*timer_due_ - Clock::now()).count();
+
+  if (left > 0) {
+    start_timer(left);
+    return;
+  }
+
+  timer_due_.reset();
   run_socket_action(CURL_SOCKET_TIMEOUT, 0);
 }
 
-// (Re)arm the loop timer with libcurl's requested delay; -1 means "no timer".
+void RedC::start_timer(long timeout_ms) {
+  timer_at_ = Clock::now() + std::chrono::milliseconds(timeout_ms);
+  timer_handle_ = loop_call_later_(timeout_ms / 1000.0, timer_event_callback_);
+}
+
+// Follows libcurl's single timer; -1 means "no timer".
 void RedC::schedule_timer(long timeout_ms) {
-  if (timeout_ms == 0 && zero_timer_pending_) {
+  if (timeout_ms == 0) {
+    timer_due_.reset();
+
+    if (tick_handle_.is_none()) {
+      tick_handle_ = loop_call_soon_(tick_callback_);
+    }
+
     return;
   }
 
-  zero_timer_pending_ = timeout_ms == 0;
-
-  if (!timer_handle_.is_none()) {
-    timer_handle_.attr("cancel")();
-    timer_handle_ = nb::none();
-  }
+  cancel_handle(tick_handle_);
 
   if (timeout_ms < 0) {
+    timer_due_.reset();
     return;
   }
 
-  timer_handle_ = loop_call_later_(timeout_ms / 1000.0, timer_event_callback_);
+  timer_due_ = Clock::now() + std::chrono::milliseconds(timeout_ms);
+
+  // Deadlines mostly move later, as each request brings its own timeout. A loop
+  // timer that fires too early costs less than a new one for every request.
+  if (timer_handle_.is_none() || *timer_due_ < timer_at_) {
+    cancel_handle(timer_handle_);
+    start_timer(timeout_ms);
+  }
 }
 
 void RedC::process_completed_transfers() {
@@ -1134,6 +1237,13 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       curl_easy_setopt(easy, CURLOPT_TCP_KEEPALIVE, 0L);
     }
     curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+
+    if (!threaded_mode_) {
+      curl_easy_setopt(easy, CURLOPT_SOCKOPTFUNCTION, &RedC::open_socket_callback);
+      curl_easy_setopt(easy, CURLOPT_SOCKOPTDATA, this);
+      curl_easy_setopt(easy, CURLOPT_CLOSESOCKETFUNCTION, &RedC::close_socket_callback);
+      curl_easy_setopt(easy, CURLOPT_CLOSESOCKETDATA, this);
+    }
 
     if (happy_eyeballs_delay_ >= 0) {
       CURLcode error = curl_easy_setopt(easy, CURLOPT_HAPPY_EYEBALLS_TIMEOUT_MS, happy_eyeballs_delay_);
@@ -2115,8 +2225,10 @@ int redc_tp_traverse(PyObject *self, visitproc visit, void *arg) {
   Py_VISIT(me->loop_create_future_.ptr());
   Py_VISIT(me->socket_event_callback_.ptr());
   Py_VISIT(me->timer_event_callback_.ptr());
+  Py_VISIT(me->tick_callback_.ptr());
   Py_VISIT(me->drain_callback_.ptr());
   Py_VISIT(me->timer_handle_.ptr());
+  Py_VISIT(me->tick_handle_.ptr());
   Py_VISIT(me->loop_add_reader_.ptr());
   Py_VISIT(me->loop_remove_reader_.ptr());
   Py_VISIT(me->loop_add_writer_.ptr());
