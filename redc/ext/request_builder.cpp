@@ -4,8 +4,10 @@
 #include <memory>
 #include <new>
 #include <stdexcept>
+#include <string_view>
 
 namespace nb = nanobind;
+using std::string_view;
 
 // libcurl sends these values as given, so a line break would start a new header
 // and a null byte would cut the value short.
@@ -134,132 +136,61 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
   }
 }
 
-void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &params) {
-  if (params.is_none()) {
-    return;
-  }
+// Calls use(text) with the UTF-8 form of a str, bytes, or any other object. None
+// is empty. The text is only valid during the call.
+template <typename Use>
+static void with_text(nb::handle value, Use &&use) {
+  if (PyUnicode_Check(value.ptr())) {
+    Py_ssize_t size = 0;
+    const char *text = PyUnicode_AsUTF8AndSize(value.ptr(), &size);
 
-  const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> url_handle(curl_url(), &curl_url_cleanup);
-  CURLU *urlp = url_handle.get();
-  if (!urlp) {
-    throw std::runtime_error("curl_url(): failed");
-  }
-
-  // Parse the URL as libcurl does for CURLOPT_URL. A URL it rejects is already
-  // set on the handle, so the transfer reports the error.
-  if (curl_url_set(urlp, CURLUPART_URL, url, CURLU_GUESS_SCHEME | CURLU_NON_SUPPORT_SCHEME) != CURLUE_OK) {
-    return;
-  }
-
-  auto append_pair = [&](const string &k, const string &v) {
-    string pair = k + "=" + v;
-    CURLUcode rc = curl_url_set(urlp, CURLUPART_QUERY, pair.c_str(), CURLU_APPENDQUERY | CURLU_URLENCODE);
-    if (rc != CURLUE_OK) {
-      throw std::runtime_error("curl_url(): Failed to append query param");
-    }
-  };
-
-  auto handle_value = [&](const string &key, nb::handle value) {
-    py_list val_list;
-    py_tuple val_tuple;
-
-    if (nb::try_cast(value, val_list)) {
-      for (auto v : val_list)
-        append_pair(key, get_as_string(v));
-    } else if (nb::try_cast(value, val_tuple)) {
-      for (auto v : val_tuple)
-        append_pair(key, get_as_string(v));
-    } else {
-      append_pair(key, get_as_string(value));
-    }
-  };
-
-  py_dict d;
-  py_list l;
-  py_tuple t;
-  string s_raw;
-  py_bytes b_raw;
-
-  if (nb::try_cast(params, d)) {
-    for (auto item : d) {
-      string k = get_as_string(item.first);
-      handle_value(k, item.second);
+    if (!text) {
+      nb::detail::raise_python_error();
     }
 
-  } else if (nb::try_cast(params, l) || nb::try_cast(params, t)) {
-    for (auto item : params) {
-      py_tuple entry;
-      if (!nb::try_cast(item, entry) || entry.size() != 2) {
-        throw std::runtime_error("curl_url(): params tuple must be (key, value)");
-      }
-
-      string k = get_as_string(entry[0]);
-      handle_value(k, entry[1]);
-    }
-
-  } else if (nb::try_cast(params, s_raw)) {
-    if (curl_url_set(urlp, CURLUPART_QUERY, s_raw.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
-      throw std::runtime_error("curl_url(): Invalid raw query string");
-    }
-
-  } else if (nb::try_cast(params, b_raw)) {
-    string b_str = get_as_string(params);
-    if (curl_url_set(urlp, CURLUPART_QUERY, b_str.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
-      throw std::runtime_error("curl_url(): Invalid raw query string");
-    }
-
+    use(string_view(text, static_cast<size_t>(size)));
+  } else if (PyBytes_Check(value.ptr())) {
+    use(string_view(PyBytes_AS_STRING(value.ptr()), static_cast<size_t>(PyBytes_GET_SIZE(value.ptr()))));
+  } else if (value.is_none()) {
+    use(string_view());
   } else {
-    throw std::runtime_error("curl_url(): params must be dict, list of tuples, or str/bytes");
-  }
-
-  char *final_url = nullptr;
-  if (curl_url_get(urlp, CURLUPART_URL, &final_url, 0) != CURLUE_OK) {
-    throw std::runtime_error("curl_url(): Failed to build final URL");
-  }
-
-  const CURLcode error = curl_easy_setopt(easy, CURLOPT_URL, final_url);
-  curl_free(final_url);
-
-  if (error != CURLE_OK) {
-    throw std::invalid_argument(curl_easy_strerror(error));
+    with_text(nb::str(value), use);
   }
 }
 
-// Calls add(name, value) for every form field. A list or tuple value repeats the
-// name. Returns false when data is not a dict, list, or tuple.
+// Calls add(name, value) for every pair in a dict, list, or tuple. A list or
+// tuple value repeats the name. Returns false for other types.
 template <typename Add>
-static bool for_each_field(const py_object &data, Add &&add) {
+static bool for_each_pair(const py_object &pairs, const char *what, Add &&add) {
   auto add_values = [&](nb::handle name, nb::handle value) {
-    const string key = get_as_string(name);
-
-    if (nb::isinstance<py_list>(value) || nb::isinstance<py_tuple>(value)) {
-      for (nb::handle item : nb::borrow<nb::iterable>(value)) {
-        add(key, get_as_string(item));
+    with_text(name, [&](string_view key) {
+      if (nb::isinstance<py_list>(value) || nb::isinstance<py_tuple>(value)) {
+        for (nb::handle item : nb::borrow<nb::iterable>(value)) {
+          with_text(item, [&](string_view text) { add(key, text); });
+        }
+      } else {
+        with_text(value, [&](string_view text) { add(key, text); });
       }
-    } else {
-      add(key, get_as_string(value));
-    }
+    });
   };
 
-  py_dict fields;
-
-  if (nb::try_cast(data, fields)) {
-    for (auto item : fields) {
+  if (nb::isinstance<py_dict>(pairs)) {
+    for (auto item : nb::borrow<py_dict>(pairs)) {
       add_values(item.first, item.second);
     }
 
     return true;
   }
 
-  if (!nb::isinstance<py_list>(data) && !nb::isinstance<py_tuple>(data)) {
+  if (!nb::isinstance<py_list>(pairs) && !nb::isinstance<py_tuple>(pairs)) {
     return false;
   }
 
-  for (nb::handle item : nb::borrow<nb::iterable>(data)) {
+  for (nb::handle item : nb::borrow<nb::iterable>(pairs)) {
     py_tuple pair;
 
     if (!nb::try_cast(item, pair) || pair.size() != 2) {
-      throw std::invalid_argument("data entries must be (name, value) pairs");
+      throw std::invalid_argument(string(what) + " entries must be (name, value) pairs");
     }
 
     add_values(pair[0], pair[1]);
@@ -268,18 +199,124 @@ static bool for_each_field(const py_object &data, Add &&add) {
   return true;
 }
 
-static void append_escaped(CURL *easy, string &out, const string &value) {
-  if (value.empty()) {
+static void append_percent(string &out, unsigned char c) {
+  constexpr char digits[] = "0123456789ABCDEF";
+  const char escaped[] = {'%', digits[c >> 4], digits[c & 15]};
+  out.append(escaped, sizeof(escaped));
+}
+
+// Escapes everything except the unreserved characters of RFC 3986.
+static void append_component(string &out, string_view value, bool plus_for_space) {
+  for (const char ch : value) {
+    const auto c = static_cast<unsigned char>(ch);
+
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '.' ||
+        c == '_' || c == '~') {
+      out += ch;
+    } else if (c == ' ' && plus_for_space) {
+      out += '+';
+    } else {
+      append_percent(out, c);
+    }
+  }
+}
+
+static bool needs_escape(char c) {
+  return c == ' ' || static_cast<unsigned char>(c) >= 0x80;
+}
+
+// Escapes only what a URL cannot carry, and keeps what is escaped already.
+static void append_url_text(string &out, string_view text) {
+  for (const char c : text) {
+    if (needs_escape(c)) {
+      append_percent(out, static_cast<unsigned char>(c));
+    } else {
+      out += c;
+    }
+  }
+}
+
+// Where the path, query, or fragment starts. The host before it stays as it is,
+// since libcurl encodes international names itself.
+static size_t authority_end(string_view url) {
+  const size_t scheme = url.find("://");
+  return std::min(url.find_first_of("/?#", scheme == string_view::npos ? 0 : scheme + 3), url.size());
+}
+
+static void append_params(string &url, const py_object &params) {
+  bool first = true;
+
+  auto separate = [&] {
+    if (first) {
+      first = false;
+
+      if (url.find('?') == string::npos) {
+        url += '?';
+      } else if (url.back() != '?' && url.back() != '&') {
+        url += '&';
+      }
+    } else {
+      url += '&';
+    }
+  };
+
+  if (PyUnicode_Check(params.ptr()) || PyBytes_Check(params.ptr())) {
+    with_text(params, [&](string_view query) {
+      if (query.empty()) {
+        return;
+      }
+
+      if (query.find('\0') != string_view::npos) {
+        throw std::invalid_argument("params must not contain null bytes");
+      }
+
+      separate();
+
+      for (size_t hash; (hash = query.find('#')) != string_view::npos; query.remove_prefix(hash + 1)) {
+        append_url_text(url, query.substr(0, hash));
+        append_percent(url, '#');  // would start the fragment
+      }
+
+      append_url_text(url, query);
+    });
+
     return;
   }
 
-  char *escaped = curl_easy_escape(easy, value.data(), static_cast<int>(value.size()));
-  if (!escaped) {
-    throw std::bad_alloc();
+  if (!for_each_pair(params, "params", [&](string_view name, string_view value) {
+        separate();
+        append_component(url, name, true);
+        url += '=';
+        append_component(url, value, true);
+      })) {
+    throw nb::type_error("params must be a dict, a sequence of (name, value) pairs, str, or bytes");
+  }
+}
+
+void RequestBuilder::set_url(CURL *easy, string_view url, const py_object &params) {
+  if (url.find('\0') != string_view::npos) {
+    throw std::invalid_argument("url must not contain null bytes");
   }
 
-  out += escaped;
-  curl_free(escaped);
+  if (params.is_none() && std::none_of(url.begin(), url.end(), needs_escape)) {
+    set_required_option(easy, CURLOPT_URL, url.data());  // a Python string, so null-terminated
+    return;
+  }
+
+  const size_t path = authority_end(url);
+  const size_t fragment = std::min(url.find('#', path), url.size());
+
+  string full;
+  full.reserve(url.size() + 64);
+  full.append(url.substr(0, path));
+  append_url_text(full, url.substr(path, fragment - path));
+
+  if (!params.is_none()) {
+    append_params(full, params);
+  }
+
+  append_url_text(full, url.substr(fragment));
+  set_required_option(easy, CURLOPT_URL, full.c_str());
 }
 
 struct ReaderRange {
@@ -327,11 +364,11 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const char *method, c
   if (!files.is_none()) {
     req->curl_mime_.mime = curl_mime_init(easy);
 
-    if (!data.is_none() && !for_each_field(data, [&](const string &name, string value) {
+    if (!data.is_none() && !for_each_pair(data, "data", [&](string_view name, string_view value) {
           curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
-          string &stored = req->mime_data_store.emplace_back(std::move(value));
+          string &stored = req->mime_data_store.emplace_back(value);
 
-          curl_mime_name(part, name.c_str());
+          curl_mime_name(part, string(name).c_str());
           curl_mime_data(part, stored.data(), stored.size());
         })) {
       throw std::invalid_argument("data must be a dict or a sequence of (name, value) pairs when files is set");
@@ -454,14 +491,14 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const char *method, c
 
   string &buf = req->post_data_buffer;
 
-  if (!data.is_none() && for_each_field(data, [&](const string &name, const string &value) {
+  if (!data.is_none() && for_each_pair(data, "data", [&](string_view name, string_view value) {
         if (!buf.empty()) {
-          buf += "&";
+          buf += '&';
         }
 
-        append_escaped(easy, buf, name);
-        buf += "=";
-        append_escaped(easy, buf, value);
+        append_component(buf, name, false);
+        buf += '=';
+        append_component(buf, value, false);
       })) {
     curl_easy_setopt(easy, CURLOPT_POSTFIELDS, buf.data());
     curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(buf.size()));

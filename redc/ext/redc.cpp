@@ -1185,7 +1185,7 @@ constexpr long FOLLOW_REDIRECTS = CURLFOLLOW_OBEYCODE;
 constexpr long FOLLOW_REDIRECTS = 1L;
 #endif
 
-py_object RedC::request(const char *method, const char *url, const py_object &params, const py_object &raw_data,
+py_object RedC::request(const char *method, std::string_view url, const py_object &params, const py_object &raw_data,
                         const py_object &data, const py_object &files, const py_object &headers,
                         const py_object &cookies, const char *http_version, const char *ssl_version,
                         const char *ssl_version_max, const long &timeout_ms, const long &connect_timeout_ms,
@@ -1200,7 +1200,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
   }
   CHECK_RUNNING();
 
-  if (isNullOrEmpty(method) || isNullOrEmpty(url)) {
+  if (isNullOrEmpty(method) || url.empty()) {
     throw std::invalid_argument("method or url must be non-empty");
   }
 
@@ -1214,7 +1214,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
 
   try {
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
-    set_required_option(easy, CURLOPT_URL, url);
+    RequestBuilder::set_url(easy, url, params);
 
     set_required_option(easy, CURLOPT_PROTOCOLS_STR, pull_stream ? "http,https" : "http,https,file");
     set_required_option(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -1413,7 +1413,6 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
     }
 
     RequestBuilder::set_auth(easy, auth);
-    RequestBuilder::set_params(easy, url, params);
 
     py_object future{loop_create_future_()};
 

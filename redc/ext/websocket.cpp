@@ -16,11 +16,11 @@ class WebSocketHandle {
     close();
   }
 
-  void configure(const char *url, const py_object &headers, const char *ca, bool verify, const char *proxy,
+  void configure(std::string_view url, const py_object &headers, const char *ca, bool verify, const char *proxy,
                  const py_object &no_proxy, long timeout_ms, long connect_timeout_ms, const py_object &ca_bundle,
                  const char *pinned_key, bool require_ocsp_staple, const char *tls_version,
                  const char *tls_version_max, const char *tls_groups) {
-    set(CURLOPT_URL, url);
+    RequestBuilder::set_url(easy_, url, nb::none());
     set(CURLOPT_PROTOCOLS_STR, "ws,wss");
     set(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
     set(CURLOPT_CONNECT_ONLY, 2L);

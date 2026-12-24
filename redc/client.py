@@ -1023,7 +1023,7 @@ class Client:
                 timeout, allow_zero=isinstance(stream_callback, _StreamTransfer)
             )
 
-        if self.__base_url:
+        if self.__base_url and not url[:8].lower().startswith(("http://", "https://")):
             url = f"{self.__base_url}{url.lstrip('/')}"
 
         future = self.__redc_ext.request(

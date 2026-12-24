@@ -1,5 +1,6 @@
 import pytest
 
+from redc import Client
 from redc.exceptions import UnsupportedProtocolError, UrlMalformatError
 
 
@@ -67,3 +68,68 @@ async def test_params_conversion_error_is_raised(client):
 
     r = await client.get("/get", params={"a": "1"})
     assert r.json()["args"] == {"a": "1"}
+
+
+def target(raw):
+    return raw.split(b" ", 2)[1].decode()
+
+
+@pytest.mark.parametrize(
+    ("path", "params", "expected"),
+    [
+        ("/a b", None, "/a%20b"),
+        ("/a%20b", None, "/a%20b"),
+        ("/\u00e9?q=\u00fc", None, "/%C3%A9?q=%C3%BC"),
+        ("/p?x=a b", {"t": "1"}, "/p?x=a%20b&t=1"),
+        ("/p?x=1", {"a": "b c&=+\u00e9"}, "/p?x=1&a=b+c%26%3D%2B%C3%A9"),
+        ("/p", {"k=": "v", "": "e", "n": None}, "/p?k%3D=v&=e&n="),
+        ("/p", {"a": "x\0y", b"b": b"\xff"}, "/p?a=x%00y&b=%FF"),
+        ("/p", {"a": (1, True), "s": "~-._"}, "/p?a=1&a=True&s=~-._"),
+        ("/p", (("a", "1"), ("a", ["2", "3"])), "/p?a=1&a=2&a=3"),
+        ("/p?", {"a": "1"}, "/p?a=1"),
+        ("/p?x&", {"a": "1"}, "/p?x&a=1"),
+        ("/p?x#top?", {"a": "1"}, "/p?x&a=1"),
+        ("", {"a": "1"}, "/?a=1"),
+        ("/p", {}, "/p"),
+        ("/p", "", "/p"),
+        ("/p", "a=1 2&b=%20#c", "/p?a=1%202&b=%20%23c"),
+        ("/p?z", b"a=1", "/p?z&a=1"),
+    ],
+)
+async def test_request_target(http1_client, recorder, path, params, expected):
+    response = await http1_client.get(recorder.url + path, params=params)
+    response.raise_for_status()
+    assert target(recorder.requests[0]) == expected
+
+
+async def test_null_bytes_in_urls_are_rejected(http1_client, recorder):
+    for kwargs in ({"url": f"{recorder.url}/a\0b"}, {"url": "x", "params": "a\0b"}):
+        with pytest.raises(ValueError, match="null bytes"):
+            await http1_client.get(**kwargs)
+
+    assert recorder.requests == []
+
+
+async def test_invalid_params_raise(http1_client, recorder):
+    with pytest.raises(TypeError, match="params must be"):
+        await http1_client.get(recorder.url, params=1)
+
+    with pytest.raises(ValueError, match="pairs"):
+        await http1_client.get(recorder.url, params=["a"])
+
+
+async def test_absolute_urls_skip_the_base_url(recorder):
+    async with Client(base_url="http://base.invalid/api", http_version="1.1") as client:
+        for scheme in ("http", "HTTP"):
+            url = recorder.url.replace("http", scheme, 1)
+            response = await client.get(f"{url}/x")
+            assert response.status_code == 200
+
+    async with Client(base_url=f"{recorder.url}/api", http_version="1.1") as client:
+        await client.get("/x?next=http://example.com")
+
+    assert [target(raw) for raw in recorder.requests] == [
+        "/x",
+        "/x",
+        "/api/x?next=http://example.com",
+    ]

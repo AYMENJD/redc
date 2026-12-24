@@ -15,7 +15,7 @@ class RequestBuilder {
 
   static void set_auth(CURL *easy, const py_object &auth);
 
-  static void set_params(CURL *easy, const char *url, const py_object &params);
+  static void set_url(CURL *easy, std::string_view url, const py_object &params);
 
   static void set_payload(CURL *easy, Request *req, const char *method, const py_object &raw_data,
                           const py_object &data, const py_object &files, bool async_body);

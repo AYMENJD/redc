@@ -16,6 +16,7 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
+#include <nanobind/stl/string_view.h>
 #include <nanobind/stl/tuple.h>
 
 #include "utils/readerwriterqueue.h"
@@ -251,7 +252,7 @@ class RedC {
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
-  py_object request(const char *method, const char *url, const py_object &params, const py_object &raw_data,
+  py_object request(const char *method, std::string_view url, const py_object &params, const py_object &raw_data,
                     const py_object &data, const py_object &files, const py_object &headers, const py_object &cookies,
                     const char *http_version, const char *ssl_version, const char *ssl_version_max,
                     const long &timeout_ms, const long &connect_timeout_ms, const py_object &allow_redirects,
