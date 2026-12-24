@@ -103,9 +103,15 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
 
     string user = get_as_string(auth_tuple[0]);
     string pass = get_as_string(auth_tuple[1]);
-    string userpwd = user + ":" + pass;
 
-    curl_easy_setopt(easy, CURLOPT_USERPWD, userpwd.c_str());
+    check_header_text(user, "auth user");
+
+    if (pass.find('\0') != string::npos) {
+      throw std::invalid_argument("auth password must not contain null bytes");
+    }
+
+    curl_easy_setopt(easy, CURLOPT_USERNAME, user.c_str());
+    curl_easy_setopt(easy, CURLOPT_PASSWORD, pass.c_str());
 
     long auth_code = CURLAUTH_BASIC;
 

@@ -1,3 +1,5 @@
+from base64 import b64encode
+
 import pytest
 
 from redc import Client
@@ -62,3 +64,26 @@ async def test_opt_in_netrc(server_url, tmp_path, backend):
         assert (
             await client.get(url, headers={"Authorization": "Bearer bad"})
         ).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("user", "password"), [("user", "a:b"), ("us er", ""), ("\u00fcser", "p\u00e4ss\n")]
+)
+async def test_basic_credentials(http1_client, recorder, user, password):
+    await http1_client.get(recorder.url, auth=(user, password))
+    expected = b64encode(f"{user}:{password}".encode())
+    assert b"\r\nAuthorization: Basic " + expected + b"\r\n" in recorder.requests[0]
+
+
+async def test_digest_user_with_a_colon(http1_client, recorder):
+    recorder.reply("/", 401, [("WWW-Authenticate", 'Digest realm="r", nonce="n"')])
+    await http1_client.get(recorder.url, auth=("a:b", "c", "digest"))
+    assert b'username="a:b"' in recorder.requests[1]
+
+
+@pytest.mark.parametrize("auth", [("a\0b", "c"), ("a\r\nb", "c"), ("a", "b\0c")])
+async def test_invalid_credentials_raise(http1_client, recorder, auth):
+    with pytest.raises(ValueError, match="must not contain"):
+        await http1_client.get(recorder.url, auth=auth)
+
+    assert recorder.requests == []
