@@ -26,3 +26,7 @@ except CouldntConnectError as exc:
 `UnsupportedProtocolError` is what you get for a scheme other than `http`, `https`, or `file`, and for a redirect that leaves HTTP.
 
 `timeout=5` gives the whole transfer five seconds, including the response body. `timeout=(5, 2)` also caps connection setup at two seconds.
+
+## Invalid arguments
+
+Mistakes in the call itself raise before anything is sent, whatever `raise_for_status` is. `TypeError` means an argument has the wrong type, and `ValueError` that its value cannot be used, such as a header with a line break or `json` together with `data`.

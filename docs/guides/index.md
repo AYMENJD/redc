@@ -16,5 +16,6 @@ description: Configure a RedC client, make concurrent requests, stream bodies, a
 | Set the TLS version, CA, or key exchange groups | [TLS](tls.md) |
 | Parse, edit, or validate a URL | [URL](url.md) |
 | Handle HTTP errors and failed transfers | [Errors](errors.md) |
+| Retry a request, share a client in FastAPI, or test your code | [Recipes](recipes.md) |
 
 For complete scripts, see [Examples](../examples.md).

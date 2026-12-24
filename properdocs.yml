@@ -104,6 +104,7 @@ nav:
       - TLS: guides/tls.md
       - URL: guides/url.md
       - Errors: guides/errors.md
+      - Recipes: guides/recipes.md
       - Examples: examples.md
   - API reference:
       - reference.md

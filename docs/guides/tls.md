@@ -6,9 +6,20 @@ Verification is on unless you turn it off.
 await client.get("https://example.com", verify=True)
 ```
 
-`verify=False` skips both the certificate check and the hostname check. Use it against a machine you trust, not against the public internet.
+`verify=False` skips both the certificate check and the hostname check, for one request or for every request of a `Client`. Use it against a machine you trust, not against the public internet.
 
-`cert` is a CA bundle, a PEM file, used to check the server. It is not a client certificate. `None` uses the trustifi bundle that ships with the package.
+`cert` is a CA bundle, a PEM file, used to check the server. For a client certificate, see [below](#client-certificates). `None` uses the trustifi bundle that ships with the package.
+
+## Client certificates
+
+Some servers ask the client for a certificate too, which is called mutual TLS. Set it on the client:
+
+```python
+async with Client(client_cert=("client.pem", "client-key.pem")) as client:
+    await client.get("https://internal.example.com")
+```
+
+Pass one path when a single PEM file holds both the certificate and its key. Pass the password of an encrypted key as a third item. WebSockets use the certificate too.
 
 ## Version
 

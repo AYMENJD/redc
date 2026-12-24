@@ -10,15 +10,68 @@ await client.post("/upload", files={"file": ("notes.txt", data, "text/plain")})
 
 ## Body
 
-`json` encodes the value and sends `Content-Type: application/json`, unless the request or client headers already set a `Content-Type`. `data` is a raw `bytes` or `str` body. `files` is a multipart upload. A file value is bytes, or a tuple `(filename, file, content_type)`. The file object can be a `BytesIO`.
+Pass one of `json`, `data` or `files`. Only `data` and `files` go together. `json` with either of them raises `ValueError`.
 
-A file object can be anything with `readinto`. It is streamed as it is read. If it raises, that exception is raised to you and the upload stops.
+### JSON
 
-Do not pass `json` and `data` on the same call.
+`json` encodes any value and sends `Content-Type: application/json`, unless the request or client headers already set a `Content-Type`. Set `Client(json_encoder=...)` to use your own encoder. It can return `str` or `bytes`.
+
+### Forms and raw bodies
+
+What `data` sends depends on its type:
+
+| `data` | Body |
+| --- | --- |
+| `dict` or a list of pairs | A URL-encoded form. A list as a `dict` value repeats the field. |
+| `bytes`, `bytearray`, `memoryview` or `str` | The body as it is. `str` is sent as UTF-8. |
+| A binary file object | The file from its current position, streamed as it is read. |
+| [`AsyncBody`](streaming.md#async-uploads) | What an async iterator yields. |
+
+```python
+await client.post("/login", data={"user": "ada", "scope": ["read", "write"]})
+await client.put("/blob", data=payload, headers={"Content-Type": "application/octet-stream"})
+
+with open("backup.tar", "rb") as file:
+    await client.put("/backup", data=file)
+```
+
+Set a `Content-Type` for raw bodies. Without one, libcurl labels `bytes` and `str` as `application/x-www-form-urlencoded`. File objects are sent without a type.
+
+A file object is anything with `readinto`. If it raises, that exception is raised to you and the upload stops. A file opened in text mode raises `TypeError`.
+
+### Files
+
+`files` sends a multipart form. A value is `bytes`, a file object, a path as a `str`, or a tuple of `(filename, value)`, `(filename, value, content_type)` or `(filename, value, content_type, headers)`. `data` adds the other fields of the form.
+
+```python
+await client.post(
+    "/photos",
+    data={"album": "summer"},
+    files={"photo": ("beach.jpg", image, "image/jpeg")},
+)
+```
+
+A path that does not exist raises `FileNotFoundError`. To repeat a field, pass a list of pairs:
+
+```python
+files = [("images", ("one.png", first)), ("images", ("two.png", second))]
+await client.post("/images", files=files)
+```
 
 ## Headers, query, cookies
 
-`headers` merges over the client headers. `params` is the query string. `cookies` is a dict sent as `Cookie`.
+`headers` merges over the client headers. A value of `None` or `""` sends the header without a value. A line break or a null byte in a header raises `ValueError`.
+
+`params` is added to the query string the URL already has. RedC encodes the names and values, and a list repeats the name:
+
+```python
+await client.get("/search?page=2", params={"q": "a & b", "tag": ["new", "sale"]})
+# /search?page=2&q=a+%26+b&tag=new&tag=sale
+```
+
+A `str` or `bytes` is used as a finished query string, so encode it yourself.
+
+`cookies` is a dict sent as `Cookie`.
 
 With `persist_cookies=True`, `Set-Cookie` from one response is stored on the client and sent on the next request to that host.
 
@@ -33,13 +86,27 @@ await client.get("/me", auth="secret-token")
 await client.get("/me", auth=("user", "pass", "digest"))
 ```
 
+`Client(auth=...)` sends the same credentials with every request, whatever its host, so do not use such a client for other servers. `auth=""` on a request sends none.
+
 ## Redirects
 
 `allow_redirects=True` follows up to 30 redirects. A number sets that limit. `False` returns the redirect itself.
 
-The method you set is sent again after a redirect, including on 301, 302, and 303. On 307 and 308 the body is sent again too. A redirect can only go to `http` or `https`. A redirect to a file raises `UnsupportedProtocolError`.
+The status decides what the next request looks like:
+
+| Status | Next request |
+| --- | --- |
+| 301, 302 | `POST` becomes `GET` without a body. Other methods stay as they are. |
+| 303 | `GET` without a body. `HEAD` stays `HEAD`. |
+| 307, 308 | The same method and body. |
+
+A file body is read again from where it started, so the file must be seekable. An `AsyncBody` can only be sent once.
+
+`auth` is not sent to another host after a redirect. A redirect can only go to `http` or `https`. A redirect to a file raises `UnsupportedProtocolError`.
 
 ## The URL you pass
+
+With `base_url`, a path is added to the end of it. An absolute `http://` or `https://` URL is used as it is. Spaces and characters outside ASCII are percent-encoded, and `response.url` shows the encoded URL.
 
 The request itself may be `http`, `https`, or `file`:
 
@@ -56,5 +123,3 @@ client = Client(netrc_file="/home/user/.netrc")
 ```
 
 When `netrc_file` is omitted or `None`, netrc authentication is disabled. Explicit `auth=` or an `Authorization` header takes precedence.
-
-To repeat a multipart field, pass a list of pairs to `files`. For example, use `files=[("images", ("one.png", first)), ("images", ("two.png", second))]` to send both files under the same field name.

@@ -17,14 +17,16 @@ Binding to an address the machine does not have raises `InterfaceFailedError`.
 
 ## Proxy
 
-`proxy_url` is per request. `http://user:pass@proxy:8080` is enough for proxy authentication.
+Set `proxy_url` on the client to use a proxy for every request, or on one request to override it. `http://user:pass@proxy:8080` is enough for proxy authentication. `proxy_url=""` skips the proxy of the client.
+
+Without a `proxy_url`, the `http_proxy`, `HTTPS_PROXY` and `ALL_PROXY` environment variables apply.
 
 `no_proxy` is the list of hosts that skip the proxy. Separate them with commas. `example.com` also matches `www.example.com`, and it does not match `example.com.org`. A network such as `192.168.0.0/16` matches every address in it. `*` skips the proxy for every host.
 
 ```python
-async with Client(no_proxy="localhost,127.0.0.1") as client:
-    await client.get("https://example.com", proxy_url="http://proxy:8080")
-    await client.get("http://127.0.0.1:8080", proxy_url="http://proxy:8080")  # direct
+async with Client(proxy_url="http://proxy:8080", no_proxy="localhost,127.0.0.1") as client:
+    await client.get("https://example.com")
+    await client.get("http://127.0.0.1:8080")  # direct
 ```
 
 Leave `no_proxy` as `None` and RedC honors the `no_proxy` or `NO_PROXY` environment variable, when one is set. `""` ignores that variable and sends every host through the proxy.

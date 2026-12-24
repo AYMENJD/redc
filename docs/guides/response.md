@@ -10,7 +10,9 @@ if response:
 
 `status_code` is `-1` when the request never got an HTTP response. `curl_code` and `curl_error_message` say why. `reason` is the usual phrase for the status (`"OK"`, `"Not Found"`).
 
-`url` is the final URL after redirects. `http_version` is the version that was used (`"1.1"`, `"2"`, `"3"`), which can be lower than the one you asked for. `history` is the redirect chain. `redirect_count` is its length. `cookies` is the `Set-Cookie` values from that chain. The last write wins for a repeated name.
+`url` is the final URL after redirects. `http_version` is the version that was used (`"1.1"`, `"2"`, `"3"`), which can be lower than the one you asked for. `redirect_count` is the number of redirects that were followed, and `history` has the status and headers of each one. Without a redirect, `history` has one entry for the response itself. `cookies` has the `Set-Cookie` values of the redirects and the final response. The last write wins for a repeated name.
+
+`headers` ignores the case of names. A repeated header is joined with `, `, except those that cannot be joined, such as `Set-Cookie`, which become a list.
 
 `trailers` are headers the server sent after the body, which some servers use for a checksum computed while streaming. It is a `Headers` object like `headers`. Most responses have none, so it is empty. It is `None` when there was no HTTP response.
 

@@ -21,7 +21,7 @@
 - **Async uploads and downloads**
 - **WebSockets and server-sent events (SSE)**
 - **JSON, multipart, cookies, and authentication**
-- **TLS verification with [trustifi](https://github.com/AYMENJD/trustifi), custom CAs, and public-key pinning**
+- **TLS verification with [trustifi](https://github.com/AYMENJD/trustifi), custom CAs, client certificates, and public-key pinning**
 - **Proxies, DNS over HTTPS, and Unix sockets**
 
 See [examples](examples/README.md) and [documentation](https://red-c.pages.dev) for usage.

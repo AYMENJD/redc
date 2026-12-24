@@ -21,9 +21,17 @@ async with Client(
 | `keep_alive` | `True` | Reuse the connection. `False` closes it when the response arrives. |
 | `timeout` | `30` | Total transfer deadline in seconds. |
 | `persist_cookies` | `False` | Remember cookies for later requests on this client. |
+| `auth` | `None` | Credentials for every request, whatever its host. |
+| `proxy_url` | `None` | Proxy for every request. |
+| `verify` | `True` | Check the certificate and hostname of the server. |
+| `client_cert` | `None` | Certificate the client shows to servers that ask for one, see [TLS](tls.md#client-certificates). |
 | `ip_version` | `"any"` | `"4"` or `"6"` limits which addresses a hostname may use. |
 | `backend` | `"asyncio"` | `"threaded"` runs the network work on a background thread. |
 | `raise_for_status` | `False` | When `True`, a bad status raises before you see the response. |
+
+An option with the wrong type raises `TypeError`, and one with an invalid value raises `ValueError`, before anything is sent.
+
+Create the client inside a running event loop, such as in an `async def`. It belongs to that loop.
 
 ## Connection and buffer limits
 
@@ -33,11 +41,11 @@ The connection limits are 1024 total, 64 per host, and 2048 idle. If many HTTP/1
 
 ## Per request
 
-The same names work on `get`, `post`, and the other methods. `None` uses the client value. That covers `http_version`, `tls_version`, `tls_version_max`, `tls_groups`, `interface`, `unix_socket`, `ip_version`, `no_proxy`, `keep_alive`, and `timeout`.
+The same names work on `get`, `post`, and the other methods. `None` uses the client value. That covers `http_version`, `tls_version`, `tls_version_max`, `tls_groups`, `interface`, `unix_socket`, `ip_version`, `no_proxy`, `proxy_url`, `auth`, `verify`, `keep_alive`, and `timeout`.
 
 Use `client.get(url, timeout=5)` to give one transfer a five-second deadline. Use `timeout=(5, 2)` to also cap connection setup at two seconds.
 
-An empty string is a real override. `interface=""` does not pick a local address. `unix_socket=""` uses a normal connection. `no_proxy=""` sends every host through the proxy. `tls_groups=""` sends no list for that request, even when the client has one.
+An empty string is a real override. `interface=""` does not pick a local address. `unix_socket=""` uses a normal connection. `no_proxy=""` sends every host through the proxy. `tls_groups=""` sends no list for that request, even when the client has one. `proxy_url=""` skips the proxy of the client, and `auth=""` sends no credentials.
 
 ## asyncio or threaded
 

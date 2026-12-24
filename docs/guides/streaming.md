@@ -17,6 +17,16 @@ async with client.stream("GET", url) as response:
     print(total, response.trailers)
 ```
 
+Use `iter_lines()` for text that arrives line by line, such as newline-delimited JSON, and `read()` to load the rest of the body:
+
+```python
+async with client.stream("GET", "/logs") as response:
+    async for line in response.iter_lines():
+        print(json.loads(line))
+```
+
+`iter_lines()` decodes with the charset the response declares, or UTF-8. A line over 1 MiB raises `ValueError`. Set `max_line_bytes` to change that limit.
+
 The body has a single consumer. RedC pauses delivery when queued data reaches `max_buffer_bytes`, with room for at least one libcurl callback block. Libcurl may hold its own pending data. Exiting the context before the body finishes cancels the transfer. Final metadata is available as `response.completed_response` after the iterator is exhausted.
 
 Use `timeout=30` to set a 30-second deadline for the whole stream, or `timeout=(None, 5)` to cap connection setup at five seconds and leave the stream open without a total deadline.
