@@ -47,3 +47,11 @@ async def test_empty_body_has_a_length(http1_client, recorder, method):
     head = recorder.requests[0].lower()
     assert b"\r\ncontent-length: 0\r\n" in head
     assert b"content-type" not in head
+
+
+async def test_known_methods_are_uppercased(http1_client, recorder):
+    for method in ("get", "Post", "head", "purge"):
+        await http1_client.request(method, recorder.url)
+
+    methods = [raw.split(b" ")[0] for raw in recorder.requests]
+    assert methods == [b"GET", b"POST", b"HEAD", b"purge"]

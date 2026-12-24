@@ -46,7 +46,10 @@ def _check_method(method: str) -> str:
     if not _METHOD.fullmatch(method):
         raise ValueError("method must be a valid HTTP method name")
 
-    return method
+    # Methods are case-sensitive, so only fix the ones that are always uppercase.
+    known = method.upper()
+
+    return known if known in _METHODS else method
 
 
 def _check_body(data: Any) -> Any:
@@ -868,6 +871,9 @@ class Client:
             :class:`redc.Response`
         """
 
+        if method not in _METHODS:
+            method = _check_method(method)
+
         if data is not None and isinstance(data, AsyncBody):
             if files is not None or json is not None or method == "HEAD":
                 raise ValueError("AsyncBody requires a direct request body")
@@ -919,9 +925,6 @@ class Client:
                     )
                 finally:
                     await upload.stop(producer)
-
-        if method not in _METHODS:
-            method = _check_method(method)
 
         if stream_callback is not None:
             if isinstance(stream_callback, StreamCallback):
