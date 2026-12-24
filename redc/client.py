@@ -41,7 +41,11 @@ _METHOD = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 
 def _check_type(
-    name: str, value: Any, kind: type, label: str, optional: bool = False
+    name: str,
+    value: Any,
+    kind: type | tuple[type, ...],
+    label: str,
+    optional: bool = False,
 ) -> None:
     if not isinstance(value, kind) and not (optional and value is None):
         raise TypeError(f"{name} must be {label}")
@@ -135,6 +139,36 @@ def _check_ip_version(value: str) -> None:
         raise ValueError("ip_version must be one of 'any', '4', '6'")
 
 
+def _client_cert(value: Any) -> tuple[str, str, str]:
+    """Return the certificate path, key path and key password."""
+
+    if value is None:
+        return "", "", ""
+
+    parts = value if isinstance(value, tuple) else (value,)
+
+    if not 1 <= len(parts) <= 3:
+        raise ValueError(
+            "client_cert must be a path, (cert, key) or (cert, key, password)"
+        )
+
+    paths = [fspath(path) for path in parts[:2]]
+
+    for path in paths:
+        _check_type("client_cert", path, str, "a string path")
+
+        if not path or "\0" in path:
+            raise ValueError("client_cert must have nonempty paths")
+
+    password = parts[2] if len(parts) == 3 else ""
+    _check_type("client_cert password", password, str, "string")
+
+    if "\0" in password:
+        raise ValueError("client_cert password must not contain null bytes")
+
+    return paths[0], paths[1] if len(paths) == 2 else "", password
+
+
 def _timeout_ms(
     timeout: float | tuple[float, float], *, allow_zero: bool = False
 ) -> tuple[int, int]:
@@ -197,6 +231,21 @@ class Client:
         dns_servers: str | None = None,
         happy_eyeballs_delay_ms: int | None = None,
         netrc_file: str | PathLike[str] | None = None,
+        proxy_url: str | None = None,
+        verify: bool = True,
+        auth: (
+            tuple[str, str]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
+            | str
+            | None
+        ) = None,
+        client_cert: (
+            str
+            | PathLike[str]
+            | tuple[str | PathLike[str], str | PathLike[str]]
+            | tuple[str | PathLike[str], str | PathLike[str], str]
+            | None
+        ) = None,
     ) -> None:
         """
         Initialize the RedC client
@@ -324,6 +373,52 @@ class Client:
                 When ``True``, connections are reused for subsequent requests (default HTTP behavior).
                 When ``False``, the connection is closed immediately after the transfer.
                 Default is ``True``
+
+            ca_bundle (``str`` | ``PathLike`` | ``bytes``, *optional*):
+                CA certificates to trust, as the path of a PEM file or as PEM bytes. Cannot be combined
+                with ``cert``. Default is ``None``
+
+            pinned_public_key (``str``, *optional*):
+                Public key the server must have, as ``sha256//`` hashes separated by ``;`` or the path of a
+                public key file. Default is ``None``
+
+            require_ocsp_staple (``bool``, *optional*):
+                Whether to reject servers that do not staple a valid OCSP response. Default is ``False``
+
+            doh_url (``str``, *optional*):
+                HTTPS URL of a DNS-over-HTTPS server used to resolve hostnames. Default is ``None``
+
+            dns_servers (``str``, *optional*):
+                Comma-separated DNS server addresses. Needs libcurl built with c-ares. Default is ``None``
+
+            happy_eyeballs_delay_ms (``int``, *optional*):
+                Head start of IPv6 over IPv4 in milliseconds when a host has both.
+                Default is ``None``, which uses the libcurl default of ``200``
+
+            netrc_file (``str`` | ``PathLike``, *optional*):
+                Path of a netrc file with credentials for requests without ``auth`` or an
+                ``Authorization`` header. Default is ``None``
+
+            proxy_url (``str``, *optional*):
+                Proxy server URL for every request (e.g., ``http://user:pass@host:port``). Default is ``None``
+
+            verify (``bool``, *optional*):
+                Whether to verify SSL certificates. Default is ``True``
+
+            auth (``tuple`` | ``str``, *optional*):
+                Credentials for every request, whatever its host: ``(username, password)``,
+                ``(username, password, type)`` or a Bearer token. Default is ``None``
+
+            client_cert (``str`` | ``PathLike`` | ``tuple``, *optional*):
+                Client certificate for mutual TLS: the path of a PEM file with the certificate and its key,
+                ``(cert, key)`` or ``(cert, key, password)``. Default is ``None``
+
+        Raises:
+            ``TypeError``:
+                If an option has the wrong type
+
+            ``ValueError``:
+                If an option has an invalid value
         """
 
         self.allowed_http_versions = _HTTP_VERSIONS
@@ -344,6 +439,9 @@ class Client:
         _check_type("verbose", verbose, bool, "bool or None", optional=True)
         _check_type("raise_for_status", raise_for_status, bool, "bool")
         _check_type("keep_alive", keep_alive, bool, "bool")
+        _check_type("proxy_url", proxy_url, str, "string", optional=True)
+        _check_type("verify", verify, bool, "bool")
+        _check_type("auth", auth, (str, tuple), "tuple or string", optional=True)
 
         for name, value, minimum in (
             ("read_buffer_size", read_buffer_size, 1024),
@@ -383,6 +481,9 @@ class Client:
         self.__default_unix_socket = unix_socket or ""
         self.__default_ip_version = ip_version
         self.__default_no_proxy = no_proxy
+        self.__default_proxy_url = proxy_url or ""
+        self.__default_verify = verify
+        self.__default_auth = auth
         self.__timeout_ms = _timeout_ms(timeout, allow_zero=True)
         self.__timeout = timeout if isinstance(timeout, tuple) else (timeout, 0.0)
 
@@ -416,6 +517,7 @@ class Client:
         self.__websocket_closing = False
         self.__websocket_pinned_key = pinned_public_key
         self.__websocket_require_ocsp = require_ocsp_staple
+        self.__client_cert = _client_cert(client_cert)
 
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
@@ -454,6 +556,9 @@ class Client:
                 )
 
             self.__redc_ext.set_pinned_public_key(pinned_public_key)
+
+        if client_cert is not None:
+            self.__redc_ext.set_client_cert(*self.__client_cert)
 
         if require_ocsp_staple:
             self.__redc_ext.require_ocsp_staple()
@@ -740,7 +845,7 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
@@ -751,7 +856,7 @@ class Client:
             | str
             | None
         ) = None,
-        verify: bool = True,
+        verify: bool | None = None,
         cert: str | None = None,
         stream_callback: StreamCallback | _StreamTransfer | None = None,
         progress_callback: ProgressCallback | None = None,
@@ -831,6 +936,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -855,10 +961,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -950,6 +1057,8 @@ class Client:
         if http_version is not None:
             _check_http_version(http_version)
 
+        check_tls_range = tls_version is not None or tls_version_max is not None
+
         if tls_version is None:
             tls_version = self.__default_tls_version
         else:
@@ -965,7 +1074,8 @@ class Client:
         else:
             _check_type("tls_groups", tls_groups, str, "string")
 
-        _check_tls_range(tls_version, tls_version_max)
+        if check_tls_range:
+            _check_tls_range(tls_version, tls_version_max)
 
         if interface is None:
             interface = self.__default_interface
@@ -986,6 +1096,15 @@ class Client:
             no_proxy = self.__default_no_proxy
         else:
             _check_type("no_proxy", no_proxy, str, "string")
+
+        if proxy_url is None:
+            proxy_url = self.__default_proxy_url
+
+        if verify is None:
+            verify = self.__default_verify
+
+        if auth is None:
+            auth = self.__default_auth
 
         # Headers libcurl would add on its own, unless the caller sets them.
         remove: tuple[str, ...] = ()
@@ -1036,36 +1155,38 @@ class Client:
         if self.__base_url and not url[:8].lower().startswith(("http://", "https://")):
             url = f"{self.__base_url}{url.lstrip('/')}"
 
+        # Positional, because matching 30 names on every request is measurable. Keep
+        # the order of RedC::request.
         future = self.__redc_ext.request(
-            method=method,
-            url=url,
-            params=params,
-            raw_data=json,
-            data=data,
-            files=files,
-            headers=headers,
-            cookies=cookies,
-            http_version=http_version or self.__default_http_version,
-            tls_version=tls_version,
-            tls_version_max=tls_version_max,
-            timeout_ms=timeout_ms,
-            connect_timeout_ms=connect_timeout_ms,
-            allow_redirects=allow_redirects,
-            proxy_url=proxy_url,
-            no_proxy="" if no_proxy is None else no_proxy,
-            no_proxy_set=no_proxy is not None,
-            interface=interface,
-            unix_socket=unix_socket,
-            ip_version=ip_version,
-            auth=auth,
-            verify=verify,
-            cert=cert or self.__cert,
-            stream_callback=stream_callback,
-            progress_callback=progress_callback,
-            verbose=self.verbose or verbose,
-            keep_alive=keep_alive if keep_alive is not None else self.__keep_alive,
-            tls_groups=tls_groups or "",
-            async_body=data is not None
+            method,
+            url,
+            params,
+            json,
+            data,
+            files,
+            headers,
+            cookies,
+            http_version or self.__default_http_version,
+            tls_version,
+            tls_version_max,
+            timeout_ms,
+            connect_timeout_ms,
+            allow_redirects,
+            proxy_url,
+            "" if no_proxy is None else no_proxy,
+            no_proxy is not None,
+            interface,
+            unix_socket,
+            ip_version,
+            auth,
+            verify,
+            cert or self.__cert,
+            stream_callback,
+            progress_callback,
+            self.verbose or verbose,
+            self.__keep_alive if keep_alive is None else keep_alive,
+            tls_groups or "",
+            data is not None
             and (type(data) is _UploadTransfer or type(data) is _SizedUploadTransfer),
         )
         try:
@@ -1096,12 +1217,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -1160,6 +1281,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -1184,10 +1306,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -1255,12 +1378,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -1317,6 +1440,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -1341,10 +1465,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -1450,12 +1575,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -1542,6 +1667,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -1566,10 +1692,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -1686,12 +1813,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -1778,6 +1905,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -1802,10 +1930,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -1922,12 +2051,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -2014,6 +2143,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -2038,10 +2168,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -2112,12 +2243,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -2176,6 +2307,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -2200,10 +2332,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -2271,12 +2404,12 @@ class Client:
         tls_groups: str | None = None,
         timeout: float | tuple[float, float] | None = None,
         allow_redirects: bool | int = True,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
         interface: str | None = None,
         unix_socket: str | None = None,
         ip_version: Literal["any", "4", "6"] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         auth: (
             tuple[str, str]
             | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
@@ -2333,6 +2466,7 @@ class Client:
 
             proxy_url (``str``, *optional*):
                 The proxy server URL to use for the request (e.g., ``http://user:pass@host:port``).
+                ``""`` skips the proxy of the client. Default is ``None``, which uses the client value
 
             no_proxy (``str``, *optional*):
                 Comma-separated hosts that skip the proxy and connect directly.
@@ -2357,10 +2491,11 @@ class Client:
 
             auth (``tuple`` | ``str``, *optional*):
                 A tuple of ``(username, password)`` or ``(username, password, type)`` for HTTP authentication or a string for Bearer authentication.
-                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. Default is ``basic``
+                Supported types are: ``basic``, ``digest``, ``digest_ie``, ``ntlm`` and ``any``. The default type is ``basic``.
+                ``""`` sends no credentials. Default is ``None``, which uses the client value
 
             verify (``bool``, *optional*):
-                Whether to verify SSL certificates. Default is ``True``
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
 
             cert (``str``, *optional*):
                 Path to a CA certificate bundle file for SSL/TLS verification. Default is ``None``, which uses the trustifi CA bundle
@@ -2406,10 +2541,16 @@ class Client:
         url: str,
         *,
         headers: dict[str | bytes, str | bytes | None] | None = None,
-        verify: bool = True,
+        verify: bool | None = None,
         cert: str | None = None,
-        proxy_url: str = "",
+        proxy_url: str | None = None,
         no_proxy: str | None = None,
+        auth: (
+            tuple[str, str]
+            | tuple[str, str, Literal["basic", "digest", "digest_ie", "ntlm", "any"]]
+            | str
+            | None
+        ) = None,
         timeout: float | tuple[float, float] | None = None,
         max_message_bytes: int = 16 * 1024 * 1024,
     ) -> AsyncIterator[WebSocket]:
@@ -2436,8 +2577,8 @@ class Client:
             url,
             self.__build_headers(headers),
             cert or self.__cert,
-            verify,
-            proxy_url,
+            self.__default_verify if verify is None else verify,
+            self.__default_proxy_url if proxy_url is None else proxy_url,
             self.__default_no_proxy if no_proxy is None else no_proxy,
             timeout,
             max_message_bytes,
@@ -2447,6 +2588,8 @@ class Client:
             tls_version=self.__default_tls_version,
             tls_version_max=self.__default_tls_version_max,
             tls_groups=self.__default_tls_groups or "",
+            auth=self.__default_auth if auth is None else auth,
+            client_cert=self.__client_cert,
         )
 
         if self.__websockets is None:

@@ -118,6 +118,23 @@ void set_tls_options(CURL *easy, const char *version, const char *version_max, c
   }
 }
 
+void set_client_cert(CURL *easy, const char *cert, const char *key, const char *password) {
+  if (isNullOrEmpty(cert)) {
+    return;
+  }
+
+  set_required_option(easy, CURLOPT_SSLCERT, cert);
+
+  // libcurl looks for the key in the certificate file by default.
+  if (!isNullOrEmpty(key)) {
+    set_required_option(easy, CURLOPT_SSLKEY, key);
+  }
+
+  if (!isNullOrEmpty(password)) {
+    set_required_option(easy, CURLOPT_KEYPASSWD, password);
+  }
+}
+
 static const char *get_http_version_from_bit(long version) {
   switch (version) {
     case CURL_HTTP_VERSION_1_0:
@@ -243,6 +260,12 @@ void RedC::set_ca_bundle(const py_bytes &pem) {
 
 void RedC::set_pinned_public_key(const string &key) {
   pinned_public_key_ = key;
+}
+
+void RedC::set_client_cert(const string &cert, const string &key, const string &password) {
+  client_cert_ = cert;
+  client_key_ = key;
+  client_key_password_ = password;
 }
 
 void RedC::require_ocsp_staple() {
@@ -1375,6 +1398,10 @@ py_object RedC::request(const char *method, std::string_view url, const py_objec
       set_required_option(easy, CURLOPT_SSL_VERIFYHOST, 0L);
     }
 
+    if (!client_cert_.empty()) {
+      ::set_client_cert(easy, client_cert_.c_str(), client_key_.c_str(), client_key_password_.c_str());
+    }
+
     if (!pinned_public_key_.empty()) {
       CURLcode error = curl_easy_setopt(easy, CURLOPT_PINNEDPUBLICKEY, pinned_public_key_.c_str());
 
@@ -2348,6 +2375,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_ca_bundle", &RedC::set_ca_bundle)
 
       .def("set_pinned_public_key", &RedC::set_pinned_public_key)
+
+      .def("set_client_cert", &RedC::set_client_cert)
 
       .def("require_ocsp_staple", &RedC::require_ocsp_staple)
 

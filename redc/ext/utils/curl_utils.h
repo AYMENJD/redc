@@ -14,6 +14,7 @@ inline void set_required_option(CURL *easy, CURLoption option, T value) {
 }
 
 void set_tls_options(CURL *easy, const char *version, const char *version_max, const char *groups);
+void set_client_cert(CURL *easy, const char *cert, const char *key, const char *password);
 
 struct CurlSlist {
   curl_slist *slist = nullptr;

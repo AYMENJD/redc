@@ -239,6 +239,8 @@ class RedC {
 
   void set_pinned_public_key(const string &key);
 
+  void set_client_cert(const string &cert, const string &key, const string &password);
+
   void require_ocsp_staple();
 
   void set_doh_url(const string &url);
@@ -319,6 +321,12 @@ class RedC {
   string ca_bundle_pem_;
 
   string pinned_public_key_;
+
+  string client_cert_;
+
+  string client_key_;
+
+  string client_key_password_;
 
   bool require_ocsp_staple_{false};
 

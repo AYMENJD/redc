@@ -88,6 +88,10 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
   py_tuple auth_tuple;
 
   if (nb::try_cast(auth, token)) {
+    if (token.empty()) {
+      return;
+    }
+
     check_header_text(token, "auth token");
     curl_easy_setopt(easy, CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
     curl_easy_setopt(easy, CURLOPT_XOAUTH2_BEARER, token.c_str());

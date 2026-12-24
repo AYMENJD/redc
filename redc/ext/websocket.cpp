@@ -19,7 +19,8 @@ class WebSocketHandle {
   void configure(std::string_view url, const py_object &headers, const char *ca, bool verify, const char *proxy,
                  const py_object &no_proxy, long timeout_ms, long connect_timeout_ms, const py_object &ca_bundle,
                  const char *pinned_key, bool require_ocsp_staple, const char *tls_version,
-                 const char *tls_version_max, const char *tls_groups) {
+                 const char *tls_version_max, const char *tls_groups, const py_object &auth,
+                 const char *client_cert, const char *client_key, const char *client_key_password) {
     RequestBuilder::set_url(easy_, url, nb::none());
     set(CURLOPT_PROTOCOLS_STR, "ws,wss");
     set(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
@@ -48,6 +49,9 @@ class WebSocketHandle {
     if (require_ocsp_staple) {
       set(CURLOPT_SSL_VERIFYSTATUS, 1L);
     }
+
+    set_client_cert(easy_, client_cert, client_key, client_key_password);
+    RequestBuilder::set_auth(easy_, auth);
 
     if (*proxy) {
       set(CURLOPT_PROXY, proxy);
@@ -237,7 +241,7 @@ void bind_websocket(nb::module_ &m) {
       .def("configure", &WebSocketHandle::configure, arg("url"), arg("headers"), arg("ca"), arg("verify"), arg("proxy"),
            arg("no_proxy").none(), arg("timeout_ms"), arg("connect_timeout_ms"), arg("ca_bundle").none(),
            arg("pinned_key"), arg("require_ocsp_staple"), arg("tls_version"), arg("tls_version_max"),
-           arg("tls_groups"))
+           arg("tls_groups"), arg("auth").none(), arg("client_cert"), arg("client_key"), arg("client_key_password"))
       .def("connect", &WebSocketHandle::connect, nb::call_guard<nb::gil_scoped_release>())
       .def("interrupt", &WebSocketHandle::interrupt)
       .def("socket", &WebSocketHandle::socket)
