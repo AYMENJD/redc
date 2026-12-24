@@ -134,3 +134,11 @@ async def test_queue_time(client):
     assert isinstance(response.queue_time_us, int)
     assert response.queue_time == response.queue_time_us / 1_000_000
     assert response.queue_time_us >= 0
+
+
+async def test_response_repr(http1_client, recorder):
+    response = await http1_client.get(f"{recorder.url}/x")
+    assert repr(response) == "<Response [200 OK]>"
+
+    response = await http1_client.get("http://127.0.0.1:1", no_proxy="*")
+    assert repr(response).startswith("<Response [failed] '")

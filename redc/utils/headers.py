@@ -94,6 +94,36 @@ class Headers(dict):
     def setdefault(self, key: str, default: Any = None) -> Any:
         return super().setdefault(key.lower(), default)
 
+    def copy(self) -> Headers:
+        """Return a copy that keeps ignoring the case of names"""
+        copied = Headers()
+        dict.update(copied, self)
+
+        return copied
+
+    def __or__(self, other: Any) -> Headers:
+        if not isinstance(other, dict):
+            return NotImplemented
+
+        merged = self.copy()
+        merged.update(other)
+
+        return merged
+
+    def __ror__(self, other: Any) -> Headers:
+        if not isinstance(other, dict):
+            return NotImplemented
+
+        merged = Headers(other)
+        merged.update(self)
+
+        return merged
+
+    def __ior__(self, other: Any) -> Headers:
+        self.update(other)
+
+        return self
+
     def update(self, *args: Any, **kwargs: Any) -> None:
         if args:
             if len(args) > 1:

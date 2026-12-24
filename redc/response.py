@@ -416,6 +416,12 @@ class Response:
         if 400 <= self.status_code <= 599:
             raise HTTPError(self.status_code, f"{self.status_code}: {self.reason}")
 
+    def __repr__(self) -> str:
+        if self.status_code == -1:
+            return f"<Response [failed] {self.curl_error_message!r}>"
+
+        return f"<Response [{self.status_code} {self.reason}]>"
+
     def __bool__(self) -> bool:
         return self.status_code != -1 and 200 <= self.status_code <= 299
 

@@ -194,3 +194,27 @@ async def test_body_headers_do_not_leak_between_requests(http1_client, recorder)
 
     types = [r.lower().count(b"content-type:") for r in recorder.requests]
     assert types == [1, 0, 1] * 2
+
+
+def test_headers_copies_and_merges_ignore_case():
+    headers = Headers({"Accept": "a", "X-One": "1"})
+
+    copied = headers.copy()
+    copied["ACCEPT"] = "b"
+    assert (copied["accept"], headers["accept"]) == ("b", "a")
+
+    merged = headers | {"ACCEPT": "c", "X-Two": "2"}
+    assert isinstance(merged, Headers)
+    assert merged == {"accept": "c", "x-one": "1", "x-two": "2"}
+    assert {"ACCEPT": "c", "X-Two": "2"} | headers == {
+        "accept": "a",
+        "x-one": "1",
+        "x-two": "2",
+    }
+
+    headers |= {"X-ONE": "3"}
+    assert isinstance(headers, Headers)
+    assert headers["x-one"] == "3"
+
+    with pytest.raises(TypeError):
+        headers | 1
