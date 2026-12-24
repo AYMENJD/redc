@@ -1324,7 +1324,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       RequestBuilder::set_headers(easy, headers, req->request_headers);
     }
 
-    RequestBuilder::set_payload(easy, req.get(), raw_data, data, files, async_body);
+    RequestBuilder::set_payload(easy, req.get(), method, raw_data, data, files, async_body);
 
     curl_easy_setopt(easy, CURLOPT_HEADERDATA, req.get());
 
@@ -1859,6 +1859,33 @@ size_t RedC::read_callback(char *buffer, size_t size, size_t nitems, Request *re
 size_t RedC::mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg) {
   auto *stream = static_cast<MimeStream *>(arg);
   return read_owned_upload(buffer, size * nitems, stream->readinto, stream->request);
+}
+
+// libcurl rewinds a body to send it again after a redirect or an auth challenge.
+static int seek_upload(const py_object &stream, curl_off_t position, Request *request) {
+  acq_gil gil;
+  if (!gil.is_valid()) {
+    return CURL_SEEKFUNC_FAIL;
+  }
+
+  try {
+    stream.attr("seek")(position);
+    return CURL_SEEKFUNC_OK;
+  } catch (nb::python_error &e) {
+    record_python_error(request, e);
+    return CURL_SEEKFUNC_FAIL;
+  } catch (...) {
+    return CURL_SEEKFUNC_FAIL;
+  }
+}
+
+int RedC::seek_callback(Request *request, curl_off_t offset, int) {
+  return seek_upload(request->body_stream, request->body_stream_start + offset, request);
+}
+
+int RedC::mime_seek_callback(void *arg, curl_off_t offset, int) {
+  auto *stream = static_cast<MimeStream *>(arg);
+  return seek_upload(stream->stream, stream->start + offset, stream->request);
 }
 
 size_t RedC::header_callback(char *buffer, size_t size, size_t nitems, Request *clientp) {

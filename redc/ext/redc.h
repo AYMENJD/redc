@@ -55,6 +55,7 @@ struct MimeStream {
   py_object stream;
   py_object readinto;
   Request *request{nullptr};
+  curl_off_t start{-1};  // position to rewind to, or -1 when the reader cannot seek
 };
 
 struct Request {
@@ -79,6 +80,7 @@ struct Request {
 
   py_object body_stream{nb::none()};
   py_object body_stream_readinto;
+  curl_off_t body_stream_start{-1};  // same as MimeStream::start
   py_bytes raw_data;
 
   std::list<MimeStream> mime_streams;
@@ -269,6 +271,8 @@ class RedC {
   static size_t read_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
   static size_t read_async_body(char *buffer, size_t size, size_t nitems, Request *request);
   static size_t mime_read_callback(char *buffer, size_t size, size_t nitems, void *arg);
+  static int seek_callback(Request *request, curl_off_t offset, int origin);
+  static int mime_seek_callback(void *arg, curl_off_t offset, int origin);
   static size_t header_callback(char *buffer, size_t size, size_t nitems, Request *clientp);
   static size_t stream_header_callback(char *buffer, size_t size, size_t nitems, Request *request);
   static size_t stream_write_callback(char *data, size_t size, size_t nmemb, Request *request);

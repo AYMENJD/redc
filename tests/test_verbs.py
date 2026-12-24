@@ -1,3 +1,6 @@
+import pytest
+
+
 async def test_put_request(client):
     r = await client.put("/put", json={"data": "put"})
 
@@ -35,3 +38,12 @@ async def test_options_keeps_the_body(http1_client, recorder):
     recorder.reply("/", body=b"allowed")
     response = await http1_client.options(recorder.url)
     assert response.content == b"allowed"
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH"])
+async def test_empty_body_has_a_length(http1_client, recorder, method):
+    await http1_client.request(method, recorder.url)
+
+    head = recorder.requests[0].lower()
+    assert b"\r\ncontent-length: 0\r\n" in head
+    assert b"content-type" not in head

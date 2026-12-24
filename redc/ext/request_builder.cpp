@@ -225,8 +225,96 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
   }
 }
 
-void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_data, const py_object &data,
-                                 const py_object &files, bool async_body) {
+// Calls add(name, value) for every form field. A list or tuple value repeats the
+// name. Returns false when data is not a dict, list, or tuple.
+template <typename Add>
+static bool for_each_field(const py_object &data, Add &&add) {
+  auto add_values = [&](nb::handle name, nb::handle value) {
+    const string key = get_as_string(name);
+
+    if (nb::isinstance<py_list>(value) || nb::isinstance<py_tuple>(value)) {
+      for (nb::handle item : nb::borrow<nb::iterable>(value)) {
+        add(key, get_as_string(item));
+      }
+    } else {
+      add(key, get_as_string(value));
+    }
+  };
+
+  py_dict fields;
+
+  if (nb::try_cast(data, fields)) {
+    for (auto item : fields) {
+      add_values(item.first, item.second);
+    }
+
+    return true;
+  }
+
+  if (!nb::isinstance<py_list>(data) && !nb::isinstance<py_tuple>(data)) {
+    return false;
+  }
+
+  for (nb::handle item : nb::borrow<nb::iterable>(data)) {
+    py_tuple pair;
+
+    if (!nb::try_cast(item, pair) || pair.size() != 2) {
+      throw std::invalid_argument("data entries must be (name, value) pairs");
+    }
+
+    add_values(pair[0], pair[1]);
+  }
+
+  return true;
+}
+
+static void append_escaped(CURL *easy, string &out, const string &value) {
+  if (value.empty()) {
+    return;
+  }
+
+  char *escaped = curl_easy_escape(easy, value.data(), static_cast<int>(value.size()));
+  if (!escaped) {
+    throw std::bad_alloc();
+  }
+
+  out += escaped;
+  curl_free(escaped);
+}
+
+struct ReaderRange {
+  curl_off_t start{-1};  // -1 when the reader cannot seek
+  curl_off_t size{-1};   // -1 when the size is unknown
+};
+
+// Finds what is left to read, so the body has a length and can be sent again.
+static ReaderRange measure_reader(nb::handle reader) {
+  ReaderRange range;
+
+  if (!nb::hasattr(reader, "seek") || !nb::hasattr(reader, "tell") ||
+      (nb::hasattr(reader, "seekable") && !nb::cast<bool>(reader.attr("seekable")()))) {
+    return range;
+  }
+
+  try {
+    range.start = nb::cast<curl_off_t>(reader.attr("tell")());
+  } catch (nb::python_error &) {
+    return range;
+  }
+
+  try {
+    reader.attr("seek")(0, 2);
+    range.size = std::max<curl_off_t>(nb::cast<curl_off_t>(reader.attr("tell")()) - range.start, 0);
+  } catch (nb::python_error &) {
+    range.size = -1;  // some readers cannot seek from the end
+  }
+
+  reader.attr("seek")(range.start);
+  return range;
+}
+
+void RequestBuilder::set_payload(CURL *easy, Request *req, const char *method, const py_object &raw_data,
+                                 const py_object &data, const py_object &files, bool async_body) {
   py_bytes raw_bytes;
   if (!raw_data.is_none() && nb::try_cast(raw_data, raw_bytes)) {
     req->raw_data = raw_bytes;
@@ -239,33 +327,14 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
   if (!files.is_none()) {
     req->curl_mime_.mime = curl_mime_init(easy);
 
-    py_dict data_dict;
-    py_list data_list;
-    py_tuple data_tuple;
-
-    if (!data.is_none()) {
-      if (nb::try_cast(data, data_dict)) {
-        for (auto item : data_dict) {
+    if (!data.is_none() && !for_each_field(data, [&](const string &name, string value) {
           curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
-          string k = get_as_string(item.first);
-          string &v = req->mime_data_store.emplace_back(get_as_string(item.second));
+          string &stored = req->mime_data_store.emplace_back(std::move(value));
 
-          curl_mime_name(part, k.c_str());
-          curl_mime_data(part, v.data(), v.size());
-        }
-      } else if (nb::try_cast(data, data_list) || nb::try_cast(data, data_tuple)) {
-        for (auto item : data) {
-          py_tuple t;
-          if (nb::try_cast(item, t) && t.size() == 2) {
-            curl_mimepart *part = curl_mime_addpart(req->curl_mime_.mime);
-            string k = get_as_string(t[0]);
-            string &v = req->mime_data_store.emplace_back(get_as_string(t[1]));
-
-            curl_mime_name(part, k.c_str());
-            curl_mime_data(part, v.data(), v.size());
-          }
-        }
-      }
+          curl_mime_name(part, name.c_str());
+          curl_mime_data(part, stored.data(), stored.size());
+        })) {
+      throw std::invalid_argument("data must be a dict or a sequence of (name, value) pairs when files is set");
     }
 
     auto add_file = [&](nb::handle field, nb::handle value) {
@@ -277,7 +346,9 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
       string s_file;
 
       if (nb::try_cast(value, t_file)) {
-        if (t_file.size() >= 2) {
+        if (t_file.size() < 2) {
+          throw std::invalid_argument("file tuples must be (filename, file[, content_type[, headers]])");
+        } else {
           curl_mime_filename(part, get_as_string(t_file[0]).c_str());
           handle_mime_content(req, part, t_file[1]);
 
@@ -305,7 +376,10 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
           }
         }
       } else if (nb::try_cast(value, s_file)) {
-        curl_mime_filedata(part, s_file.c_str());
+        if (curl_mime_filedata(part, s_file.c_str()) != CURLE_OK) {
+          PyErr_SetFromErrnoWithFilenameObject(PyExc_OSError, value.ptr());
+          nb::detail::raise_python_error();
+        }
       } else {
         handle_mime_content(req, part, value);
         curl_mime_filename(part, field_name.c_str());
@@ -344,57 +418,53 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
       data.attr("_bind_upload_future")(req->future);
     }
 
-    curl_easy_setopt(easy, CURLOPT_UPLOAD, 1L);
-    curl_easy_setopt(easy, CURLOPT_READFUNCTION, async_body ? &RedC::read_async_body : &RedC::read_callback);
-    curl_easy_setopt(easy, CURLOPT_READDATA, req);
+    curl_off_t length = -1;
 
     if (nb::hasattr(data, "__len__")) {
-      size_t len_val;
-      if (nb::try_cast(data.attr("__len__")(), len_val)) {
-        curl_easy_setopt(easy, CURLOPT_INFILESIZE_LARGE, (curl_off_t)len_val);
+      length = nb::cast<curl_off_t>(data.attr("__len__")());
+    }
+
+    if (!async_body) {
+      const ReaderRange range = measure_reader(data);
+
+      if (length < 0) {
+        length = range.size;
+      }
+
+      if (range.start >= 0) {
+        req->body_stream_start = range.start;
+        curl_easy_setopt(easy, CURLOPT_SEEKFUNCTION, &RedC::seek_callback);
+        curl_easy_setopt(easy, CURLOPT_SEEKDATA, req);
       }
     }
+
+    if (strcmp(method, "POST") == 0) {
+      // A real POST lets libcurl switch to GET after a 301, 302, or 303.
+      curl_easy_setopt(easy, CURLOPT_POST, 1L);
+      curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, length);
+    } else {
+      curl_easy_setopt(easy, CURLOPT_UPLOAD, 1L);
+      curl_easy_setopt(easy, CURLOPT_INFILESIZE_LARGE, length);
+    }
+
+    curl_easy_setopt(easy, CURLOPT_READFUNCTION, async_body ? &RedC::read_async_body : &RedC::read_callback);
+    curl_easy_setopt(easy, CURLOPT_READDATA, req);
     return;
   }
 
-  py_dict d_data;
-  py_list l_data;
-  py_tuple t_data;
+  string &buf = req->post_data_buffer;
 
-  bool is_dict = nb::try_cast(data, d_data);
-  bool is_seq = !is_dict && (nb::try_cast(data, l_data) || nb::try_cast(data, t_data));
-
-  if (!data.is_none() && (is_dict || is_seq)) {
-    string &buf = req->post_data_buffer;
-
-    auto encode = [&](const string &k, const string &v) {
-      if (!buf.empty())
-        buf += "&";
-      char *ek = curl_easy_escape(easy, k.data(), static_cast<int>(k.size()));
-      char *ev = curl_easy_escape(easy, v.data(), static_cast<int>(v.size()));
-      buf += ek ? ek : "";
-      buf += "=";
-      buf += ev ? ev : "";
-      if (ek)
-        curl_free(ek);
-      if (ev)
-        curl_free(ev);
-    };
-
-    if (is_dict) {
-      for (auto item : d_data) {
-        encode(get_as_string(item.first), get_as_string(item.second));
-      }
-    } else {
-      for (auto item : data) {
-        py_tuple t_pair;
-        if (nb::try_cast(item, t_pair) && t_pair.size() == 2) {
-          encode(get_as_string(t_pair[0]), get_as_string(t_pair[1]));
+  if (!data.is_none() && for_each_field(data, [&](const string &name, const string &value) {
+        if (!buf.empty()) {
+          buf += "&";
         }
-      }
-    }
 
-    curl_easy_setopt(easy, CURLOPT_POSTFIELDS, buf.c_str());
+        append_escaped(easy, buf, name);
+        buf += "=";
+        append_escaped(easy, buf, value);
+      })) {
+    curl_easy_setopt(easy, CURLOPT_POSTFIELDS, buf.data());
+    curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(buf.size()));
     return;
   }
 
@@ -407,23 +477,32 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
 }
 
 void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part, const nb::handle &content) {
-  py_bytes b_val;
-  string s_val;
+  string text;
 
-  if (nb::try_cast(content, b_val)) {
-    string b_str = get_as_string(content);
-    string &b = req->mime_data_store.emplace_back(std::move(b_str));
-    curl_mime_data(part, b.c_str(), b.size());
+  if (nb::try_cast(content, text)) {
+    string &stored = req->mime_data_store.emplace_back(std::move(text));
+    curl_mime_data(part, stored.data(), stored.size());
 
-  } else if (nb::try_cast(content, s_val)) {
-    string &s = req->mime_data_store.emplace_back(std::move(s_val));
-    curl_mime_data(part, s.data(), s.size());
+  } else if (PyObject_CheckBuffer(content.ptr())) {
+    const auto bytes = nb::steal<py_bytes>(PyBytes_FromObject(content.ptr()));
+    if (!bytes.is_valid()) {
+      nb::detail::raise_python_error();
+    }
+
+    string &stored = req->mime_data_store.emplace_back(bytes.c_str(), bytes.size());
+    curl_mime_data(part, stored.data(), stored.size());
 
   } else if (nb::hasattr(content, "readinto")) {
-    req->mime_streams.emplace_back(MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req});
+    const ReaderRange range = measure_reader(content);
+    req->mime_streams.emplace_back(
+        MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req, range.start});
 
     MimeStream *stream = &req->mime_streams.back();
 
-    curl_mime_data_cb(part, -1, RedC::mime_read_callback, nullptr, nullptr, stream);
+    curl_mime_data_cb(part, range.size, RedC::mime_read_callback,
+                      range.start >= 0 ? RedC::mime_seek_callback : nullptr, nullptr, stream);
+
+  } else {
+    throw nb::type_error("a file must be a path, bytes, or a binary file object");
   }
 }

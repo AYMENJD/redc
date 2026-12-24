@@ -27,6 +27,15 @@ _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
 _IP_VERSIONS = ("any", "4", "6")
 _PROACTOR_EVENT_LOOP = getattr(asyncio, "ProactorEventLoop", ())
 _METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
+_BODY_METHODS = frozenset(("POST", "PUT", "PATCH"))
+
+# Above this size libcurl sends "Expect: 100-continue" and waits a second for
+# servers that never answer it. A str can take four bytes per character.
+_MAX_PLAIN_BODY = 1024 * 1024 // 4
+_NO_EXPECT = ("expect",)
+_NO_TYPE = ("content-type",)
+_NO_EXPECT_OR_TYPE = ("expect", "content-type")
+
 _METHOD = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 
 
@@ -38,6 +47,19 @@ def _check_method(method: str) -> str:
         raise ValueError("method must be a valid HTTP method name")
 
     return method
+
+
+def _check_body(data: Any) -> Any:
+    if isinstance(data, (bytearray, memoryview)):
+        return bytes(data)
+
+    if not isinstance(data, (dict, list, tuple)) and not hasattr(data, "readinto"):
+        raise TypeError(
+            "data must be a dict, a list of pairs, bytes, str, "
+            f"or a binary file object, not {type(data).__name__}"
+        )
+
+    return data
 
 
 def _check_tls_version(name: str, value: str) -> None:
@@ -921,11 +943,41 @@ class Client:
         else:
             assert isinstance(no_proxy, str), "no_proxy must be string"
 
+        # Headers libcurl would add on its own, unless the caller sets them.
+        remove: tuple[str, ...] = ()
+
         if json is not None:
+            if data is not None or files is not None:
+                raise ValueError("json cannot be combined with data or files")
+
             json = self.json_encoder(json)
-            headers = self.__build_headers(headers, content_type="application/json")
+
+            if isinstance(json, str):
+                json = json.encode("utf-8")
+
+            headers = self.__build_headers(
+                headers,
+                content_type="application/json",
+                remove=_NO_EXPECT if len(json) > _MAX_PLAIN_BODY else (),
+            )
         else:
-            headers = self.__build_headers(headers)
+            if data is not None:
+                if not isinstance(data, (bytes, str)):
+                    data = _check_body(data)
+                    remove = _NO_EXPECT
+
+                    if method == "POST" and hasattr(data, "readinto"):
+                        remove = _NO_EXPECT_OR_TYPE
+                elif len(data) > _MAX_PLAIN_BODY:
+                    remove = _NO_EXPECT
+            elif files is not None:
+                remove = _NO_EXPECT
+            elif method in _BODY_METHODS:
+                # Send "Content-Length: 0", which some servers require.
+                data = b""
+                remove = _NO_TYPE
+
+            headers = self.__build_headers(headers, remove=remove)
 
         if timeout is None:
             timeout_ms, connect_timeout_ms = self.__timeout_ms
@@ -2389,10 +2441,12 @@ class Client:
         self,
         headers: dict[str | bytes, str | bytes | None] | None,
         content_type: str | None = None,
+        remove: tuple[str, ...] = (),
     ) -> list[str]:
         if (
             headers is None
             and content_type is None
+            and not remove
             and self.__default_headers_list is not None
         ):
             return self.__default_headers_list
@@ -2433,7 +2487,7 @@ class Client:
         if content_type is not None:
             h.setdefault("content-type", content_type)
 
-        lines = []
+        lines = [f"{name}:" for name in remove if name not in h]
         for name, value in h.items():
             values = value if isinstance(value, list) else (value,)
             for item in values:
