@@ -7,7 +7,7 @@ from redc.exceptions import SslInvalidcertstatusError
 
 
 def test_tls_version_rejects_unknown():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError):
         Client(tls_version="nope")
 
 

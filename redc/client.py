@@ -24,6 +24,7 @@ from .websocket import WebSocket
 
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
 _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
+_HTTP_VERSIONS = ("auto", "1", "1.1", "2", "3", "2-prior-knowledge")
 _IP_VERSIONS = ("any", "4", "6")
 _PROACTOR_EVENT_LOOP = getattr(asyncio, "ProactorEventLoop", ())
 _METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
@@ -37,6 +38,13 @@ _NO_TYPE = ("content-type",)
 _NO_EXPECT_OR_TYPE = ("expect", "content-type")
 
 _METHOD = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+
+def _check_type(
+    name: str, value: Any, kind: type, label: str, optional: bool = False
+) -> None:
+    if not isinstance(value, kind) and not (optional and value is None):
+        raise TypeError(f"{name} must be {label}")
 
 
 def _check_method(method: str) -> str:
@@ -98,10 +106,10 @@ def _normalize_headers(headers: Any, defaults: bool = False) -> dict[str, Any]:
 
 
 def _check_tls_version(name: str, value: str) -> None:
-    assert isinstance(value, str), f"{name} must be string"
-    assert value in _SSL_VERSIONS, (
-        f"{name} must be one of 'default', '1.0', '1.1', '1.2', '1.3'"
-    )
+    _check_type(name, value, str, "string")
+
+    if value not in _SSL_VERSIONS:
+        raise ValueError(f"{name} must be one of 'default', '1.0', '1.1', '1.2', '1.3'")
 
 
 def _check_tls_range(tls_version: str, tls_version_max: str) -> None:
@@ -111,9 +119,20 @@ def _check_tls_range(tls_version: str, tls_version_max: str) -> None:
         raise ValueError("tls_version must be less than or equal to tls_version_max")
 
 
+def _check_http_version(value: str) -> None:
+    _check_type("http_version", value, str, "string")
+
+    if value not in _HTTP_VERSIONS:
+        raise ValueError(
+            "http_version must be one of 'auto', '1', '1.1', '2', '3', '2-prior-knowledge'"
+        )
+
+
 def _check_ip_version(value: str) -> None:
-    assert isinstance(value, str), "ip_version must be string"
-    assert value in _IP_VERSIONS, "ip_version must be one of 'any', '4', '6'"
+    _check_type("ip_version", value, str, "string")
+
+    if value not in _IP_VERSIONS:
+        raise ValueError("ip_version must be one of 'any', '4', '6'")
 
 
 def _timeout_ms(
@@ -307,51 +326,42 @@ class Client:
                 Default is ``True``
         """
 
-        self.allowed_http_versions = ("auto", "1", "1.1", "2", "3", "2-prior-knowledge")
+        self.allowed_http_versions = _HTTP_VERSIONS
 
-        assert isinstance(base_url, (str, type(None))), "base_url must be string"
-        assert isinstance(read_buffer_size, int), "read_buffer_size must be int"
-        assert isinstance(persist_cookies, bool), "persist_cookies must be bool"
-        assert isinstance(http_version, str), "http_version must be string"
-        assert http_version in self.allowed_http_versions, (
-            "http_version must be one of 'auto', '1', '1.1', '2', '3', '2-prior-knowledge'"
-        )
+        _check_type("base_url", base_url, str, "string", optional=True)
+        _check_type("read_buffer_size", read_buffer_size, int, "int")
+        _check_type("persist_cookies", persist_cookies, bool, "bool")
+        _check_http_version(http_version)
         _check_tls_version("tls_version", tls_version)
         _check_tls_version("tls_version_max", tls_version_max)
         _check_tls_range(tls_version, tls_version_max)
-        assert isinstance(tls_groups, (str, type(None))), "tls_groups must be string"
-        assert isinstance(interface, (str, type(None))), "interface must be string"
-        assert isinstance(unix_socket, (str, type(None))), "unix_socket must be string"
+        _check_type("tls_groups", tls_groups, str, "string", optional=True)
+        _check_type("interface", interface, str, "string", optional=True)
+        _check_type("unix_socket", unix_socket, str, "string", optional=True)
         _check_ip_version(ip_version)
-        assert isinstance(no_proxy, (str, type(None))), "no_proxy must be string"
-        assert isinstance(cert, (str, type(None))), "cert must be string"
-        assert isinstance(verbose, (bool, type(None))), "verbose must be bool or None"
-        assert isinstance(raise_for_status, bool), "raise_for_status must be bool"
-        assert isinstance(keep_alive, bool), "keep_alive must be bool"
+        _check_type("no_proxy", no_proxy, str, "string", optional=True)
+        _check_type("cert", cert, str, "string", optional=True)
+        _check_type("verbose", verbose, bool, "bool or None", optional=True)
+        _check_type("raise_for_status", raise_for_status, bool, "bool")
+        _check_type("keep_alive", keep_alive, bool, "bool")
 
-        assert read_buffer_size >= 1024, (
-            "read_buffer_size must be bigger than 1024 bytes"
-        )
+        for name, value, minimum in (
+            ("read_buffer_size", read_buffer_size, 1024),
+            ("max_total_connections", max_total_connections, 0),
+            ("max_host_connections", max_host_connections, 0),
+            ("max_idle_connections", max_idle_connections, 0),
+            ("max_concurrent_streams", max_concurrent_streams, 0),
+            ("pool_min_size", pool_min_size, 0),
+            ("pool_max_size", pool_max_size, 1),
+        ):
+            if value < minimum:
+                raise ValueError(f"{name} must be at least {minimum}")
 
-        assert max_total_connections >= 0, (
-            "max_total_connections must be greater than or equal to 0"
-        )
-        assert max_host_connections >= 0, (
-            "max_host_connections must be greater than or equal to 0"
-        )
-        assert max_idle_connections >= 0, "max_idle_connections must be greater than 0"
-        assert max_concurrent_streams >= 0, (
-            "max_concurrent_streams must be greater than or equal to 0"
-        )
+        if pool_max_size < pool_min_size:
+            raise ValueError("pool_max_size must be at least pool_min_size")
 
-        assert pool_min_size >= 0, "pool_min_size must be greater than or equal to 0"
-        assert pool_max_size > 0, "pool_max_size must be greater than 0"
-        assert pool_max_size >= pool_min_size, (
-            "pool_max_size must be greater than or equal to pool_min_size"
-        )
-        assert backend in ("threaded", "asyncio"), (
-            "backend must be one of 'threaded' or 'asyncio'"
-        )
+        if backend not in ("threaded", "asyncio"):
+            raise ValueError("backend must be one of 'threaded' or 'asyncio'")
 
         self.verbose = verbose
         self.raise_for_status = raise_for_status
@@ -373,7 +383,6 @@ class Client:
         self.__default_unix_socket = unix_socket or ""
         self.__default_ip_version = ip_version
         self.__default_no_proxy = no_proxy
-        self.__allowed_http_versions_set = set(self.allowed_http_versions)
         self.__timeout_ms = _timeout_ms(timeout, allow_zero=True)
         self.__timeout = timeout if isinstance(timeout, tuple) else (timeout, 0.0)
 
@@ -939,9 +948,7 @@ class Client:
             progress_callback = progress_callback.callback
 
         if http_version is not None:
-            assert http_version in self.__allowed_http_versions_set, (
-                "http_version must be one of 'auto', '1', '1.1', '2', '3', '2-prior-knowledge'"
-            )
+            _check_http_version(http_version)
 
         if tls_version is None:
             tls_version = self.__default_tls_version
@@ -956,19 +963,19 @@ class Client:
         if tls_groups is None:
             tls_groups = self.__default_tls_groups
         else:
-            assert isinstance(tls_groups, str), "tls_groups must be string"
+            _check_type("tls_groups", tls_groups, str, "string")
 
         _check_tls_range(tls_version, tls_version_max)
 
         if interface is None:
             interface = self.__default_interface
         else:
-            assert isinstance(interface, str), "interface must be string"
+            _check_type("interface", interface, str, "string")
 
         if unix_socket is None:
             unix_socket = self.__default_unix_socket
         else:
-            assert isinstance(unix_socket, str), "unix_socket must be string"
+            _check_type("unix_socket", unix_socket, str, "string")
 
         if ip_version is None:
             ip_version = self.__default_ip_version
@@ -978,7 +985,7 @@ class Client:
         if no_proxy is None:
             no_proxy = self.__default_no_proxy
         else:
-            assert isinstance(no_proxy, str), "no_proxy must be string"
+            _check_type("no_proxy", no_proxy, str, "string")
 
         # Headers libcurl would add on its own, unless the caller sets them.
         remove: tuple[str, ...] = ()

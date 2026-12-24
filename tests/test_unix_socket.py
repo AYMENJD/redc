@@ -39,7 +39,7 @@ def _serve_once(path, body, ready):
 
 
 def test_unix_socket_rejects_non_string():
-    with pytest.raises(AssertionError):
+    with pytest.raises(TypeError):
         Client(unix_socket=1)
 
 

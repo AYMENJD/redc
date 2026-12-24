@@ -101,3 +101,31 @@ async def test_cancellation_releases_connection(backend, drop_client):
             remaining_client = client_ref()
             if remaining_client is not None:
                 await remaining_client.close()
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [
+        ({"base_url": 1}, TypeError),
+        ({"http_version": 2}, TypeError),
+        ({"http_version": "4"}, ValueError),
+        ({"read_buffer_size": 1}, ValueError),
+        ({"max_host_connections": -1}, ValueError),
+        ({"pool_max_size": 0}, ValueError),
+        ({"pool_min_size": 5, "pool_max_size": 4}, ValueError),
+        ({"backend": "nope"}, ValueError),
+        ({"verbose": "yes"}, TypeError),
+    ],
+)
+async def test_invalid_options_raise(options, error):
+    with pytest.raises(error):
+        Client(**options)
+
+
+async def test_invalid_request_options_raise(client_with_no_base):
+    for name in ("interface", "unix_socket", "no_proxy", "tls_groups"):
+        with pytest.raises(TypeError, match=name):
+            await client_with_no_base.get("http://127.0.0.1", **{name: 1})
+
+    with pytest.raises(ValueError, match="http_version"):
+        await client_with_no_base.get("http://127.0.0.1", http_version="9")

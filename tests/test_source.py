@@ -5,12 +5,12 @@ from redc.exceptions import InterfaceFailedError
 
 
 def test_ip_version_rejects_unknown():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError):
         Client(ip_version="nope")
 
 
 def test_interface_rejects_non_string():
-    with pytest.raises(AssertionError):
+    with pytest.raises(TypeError):
         Client(interface=1)
 
 

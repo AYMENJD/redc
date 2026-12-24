@@ -7,7 +7,7 @@ _DEAD_PROXY = "http://127.0.0.1:1"
 
 
 def test_no_proxy_rejects_non_string():
-    with pytest.raises(AssertionError):
+    with pytest.raises(TypeError):
         Client(no_proxy=1)
 
 

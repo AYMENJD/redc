@@ -54,13 +54,13 @@ def _client(tls_server, tls_cert, **kwargs):
 
 
 def test_tls_groups_rejects_non_string():
-    with pytest.raises(AssertionError):
+    with pytest.raises(TypeError):
         Client(tls_groups=1)
 
 
 async def test_tls_groups_rejects_non_string_on_request(tls_server, tls_cert):
     async with _client(tls_server, tls_cert) as client:
-        with pytest.raises(AssertionError):
+        with pytest.raises(TypeError):
             await client.get("/", tls_groups=["P-256"])
 
 
