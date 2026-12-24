@@ -1098,8 +1098,7 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
   bool will_kick = false;   // asyncio backend: start this transfer right now
   py_object result_future;
 
-  const bool is_head = (strcmp(method, "HEAD") == 0);
-  const bool is_nobody = is_head || (strcmp(method, "OPTIONS") == 0);
+  const bool is_nobody = strcmp(method, "HEAD") == 0;
   const bool pull_stream = !stream_callback.is_none() && !PyCallable_Check(stream_callback.ptr());
 
   try {

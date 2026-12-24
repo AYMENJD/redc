@@ -813,7 +813,7 @@ class Client:
         """
 
         if data is not None and isinstance(data, AsyncBody):
-            if files is not None or json is not None or method in ("HEAD", "OPTIONS"):
+            if files is not None or json is not None or method == "HEAD":
                 raise ValueError("AsyncBody requires a direct request body")
 
             if data.length == 0:

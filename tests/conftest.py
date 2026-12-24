@@ -161,22 +161,34 @@ class Recorder:
         self.requests = []
         self.replies = {}
         self.url = ""
+        self.writers = []
 
     def reply(self, path, status=200, headers=(), body=b""):
         self.replies[path] = (status, headers, body)
 
     async def _serve(self, reader, writer):
+        self.writers.append(writer)
+
         try:
             while True:
                 head = await reader.readuntil(b"\r\n\r\n")
                 length = 0
+                chunked = False
 
                 for line in head.split(b"\r\n")[1:]:
                     name, _, value = line.partition(b":")
                     if name.lower() == b"content-length":
                         length = int(value)
+                    elif name.lower() == b"transfer-encoding":
+                        chunked = True
 
                 body = await reader.readexactly(length)
+
+                while chunked:
+                    size = int(await reader.readline(), 16)
+                    body += (await reader.readexactly(size + 2))[:-2]
+                    chunked = size > 0
+
                 self.requests.append(head + body)
 
                 method, path = head.split(b" ", 2)[:2]
@@ -207,6 +219,11 @@ async def recorder():
     yield recorder
 
     server.close()
+
+    for writer in recorder.writers:
+        writer.close()
+
+    await server.wait_closed()
 
 
 @pytest_asyncio.fixture

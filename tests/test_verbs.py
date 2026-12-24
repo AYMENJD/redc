@@ -29,3 +29,9 @@ async def test_options_request(client):
     r = await client.options("/get")
 
     assert r.status_code == 200
+
+
+async def test_options_keeps_the_body(http1_client, recorder):
+    recorder.reply("/", body=b"allowed")
+    response = await http1_client.options(recorder.url)
+    assert response.content == b"allowed"
