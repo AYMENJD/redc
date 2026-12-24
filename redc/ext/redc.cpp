@@ -1074,6 +1074,14 @@ void RedC::complete_request_future(Result &req) {
   }
 }
 
+// Switch methods as each redirect status asks. Without this libcurl repeats the
+// custom method after it has already dropped the body.
+#if LIBCURL_VERSION_NUM >= 0x081000
+constexpr long FOLLOW_REDIRECTS = CURLFOLLOW_OBEYCODE;
+#else
+constexpr long FOLLOW_REDIRECTS = 1L;
+#endif
+
 py_object RedC::request(const char *method, const char *url, const py_object &params, const py_object &raw_data,
                         const py_object &data, const py_object &files, const py_object &headers,
                         const py_object &cookies, const char *http_version, const char *ssl_version,
@@ -1177,11 +1185,11 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       long max_redirs;
 
       if (nb::try_cast(allow_redirects, follow)) {
-        set_required_option(easy, CURLOPT_FOLLOWLOCATION, follow ? 1L : 0L);
+        set_required_option(easy, CURLOPT_FOLLOWLOCATION, follow ? FOLLOW_REDIRECTS : 0L);
         set_required_option(easy, CURLOPT_MAXREDIRS, follow ? 30L : 0L);
       } else if (nb::try_cast(allow_redirects, max_redirs)) {
         if (max_redirs > 0) {
-          set_required_option(easy, CURLOPT_FOLLOWLOCATION, 1L);
+          set_required_option(easy, CURLOPT_FOLLOWLOCATION, FOLLOW_REDIRECTS);
           set_required_option(easy, CURLOPT_MAXREDIRS, max_redirs);
         } else {
           set_required_option(easy, CURLOPT_FOLLOWLOCATION, 0L);
@@ -1189,6 +1197,11 @@ py_object RedC::request(const char *method, const char *url, const py_object &pa
       } else {
         throw std::invalid_argument("allow_redirects must be bool or int");
       }
+    }
+
+    // Only POST becomes GET on 301 and 302. Other methods are sent again.
+    if (strcmp(method, "POST") != 0) {
+      set_required_option(easy, CURLOPT_POSTREDIR, static_cast<long>(CURL_REDIR_POST_301 | CURL_REDIR_POST_302));
     }
 
     if (!isNullOrEmpty(proxy_url)) {
