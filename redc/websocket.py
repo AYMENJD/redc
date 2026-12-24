@@ -9,7 +9,10 @@ from . import redc_ext
 
 
 class WebSocket:
-    """An async WebSocket connection owned by a RedC client."""
+    """An async WebSocket connection owned by a RedC client.
+
+    Iterate over it with ``async for`` to read messages until the peer closes.
+    """
 
     def __init__(
         self,
@@ -248,6 +251,17 @@ class WebSocket:
                 raise
         finally:
             self._read_lock.release()
+
+    def __aiter__(self) -> WebSocket:
+        return self
+
+    async def __anext__(self) -> str | bytes:
+        message = await self.recv()
+
+        if message is None:
+            raise StopAsyncIteration
+
+        return message
 
     def _close_socket(self) -> None:
         if self._closed:

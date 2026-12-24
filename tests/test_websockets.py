@@ -312,3 +312,25 @@ async def test_websocket_requires_ocsp_staple(tls_server, tls_cert, backend):
         with pytest.raises(ValueError, match="verification"):
             async with client.websocket(url, verify=False):
                 pytest.fail("OCSP requires certificate verification")
+
+
+async def test_websocket_iterates_over_messages(backend):
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            writer.write(b"\x81\x01a\x82\x01b\x88\x02\x03\xe8")
+            await writer.drain()
+            await receive_frame(reader)
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend
+        ) as client:
+            async with client.websocket(f"ws://127.0.0.1:{port}") as socket:
+                messages = [message async for message in socket]
+
+    assert messages == ["a", b"b"]
