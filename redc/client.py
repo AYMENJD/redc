@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from os import PathLike, fspath
@@ -25,6 +26,18 @@ _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
 _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
 _IP_VERSIONS = ("any", "4", "6")
 _PROACTOR_EVENT_LOOP = getattr(asyncio, "ProactorEventLoop", ())
+_METHODS = frozenset(("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"))
+_METHOD = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+
+def _check_method(method: str) -> str:
+    if not isinstance(method, str):
+        raise TypeError("method must be string")
+
+    if not _METHOD.fullmatch(method):
+        raise ValueError("method must be a valid HTTP method name")
+
+    return method
 
 
 def _check_tls_version(name: str, value: str) -> None:
@@ -850,6 +863,9 @@ class Client:
                     )
                 finally:
                     await upload.stop(producer)
+
+        if method not in _METHODS:
+            method = _check_method(method)
 
         if stream_callback is not None:
             if isinstance(stream_callback, StreamCallback):

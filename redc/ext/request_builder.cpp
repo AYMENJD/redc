@@ -7,6 +7,14 @@
 
 namespace nb = nanobind;
 
+// libcurl sends these values as given, so a line break would start a new header
+// and a null byte would cut the value short.
+static void check_header_text(const string &value, const char *what) {
+  if (value.find_first_of("\r\n\0", 0, 3) != string::npos) {
+    throw std::invalid_argument(string(what) + " must not contain line breaks or null bytes");
+  }
+}
+
 CurlSlist RequestBuilder::build_headers(const py_object &headers) {
   CurlSlist list;
   if (headers.is_none()) {
@@ -15,6 +23,7 @@ CurlSlist RequestBuilder::build_headers(const py_object &headers) {
 
   for (auto handle : headers) {
     string header = get_as_string(handle);
+    check_header_text(header, "headers");
     auto *appended = curl_slist_append(list.slist, header.c_str());
     if (!appended) {
       throw std::bad_alloc();
@@ -62,6 +71,7 @@ void RequestBuilder::set_cookies(CURL *easy, const py_object &cookies) {
   }
 
   if (!cookie_buf.empty()) {
+    check_header_text(cookie_buf, "cookies");
     curl_easy_setopt(easy, CURLOPT_COOKIE,
                      cookie_buf.c_str());  // curl does copy the cookie_buf
   }
@@ -76,6 +86,7 @@ void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
   py_tuple auth_tuple;
 
   if (nb::try_cast(auth, token)) {
+    check_header_text(token, "auth token");
     curl_easy_setopt(easy, CURLOPT_HTTPAUTH, CURLAUTH_BEARER);
     curl_easy_setopt(easy, CURLOPT_XOAUTH2_BEARER, token.c_str());
 
@@ -271,20 +282,26 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
           handle_mime_content(req, part, t_file[1]);
 
           if (t_file.size() >= 3) {
-            curl_mime_type(part, get_as_string(t_file[2]).c_str());
+            const string content_type = get_as_string(t_file[2]);
+            check_header_text(content_type, "file content type");
+            curl_mime_type(part, content_type.c_str());
           }
 
           py_dict t_headers;
 
           if (t_file.size() >= 4 && nb::try_cast(t_file[3], t_headers)) {
-            struct curl_slist *part_headers = nullptr;
+            py_list lines;
 
             for (auto h : t_headers) {
-              string hs = get_as_string(h.first) + ": " + get_as_string(h.second);
-              part_headers = curl_slist_append(part_headers, hs.c_str());
+              const string line = get_as_string(h.first) + ": " + get_as_string(h.second);
+              lines.append(py_bytes(line.data(), line.size()));
             }
 
-            curl_mime_headers(part, part_headers, 1);
+            CurlSlist part_headers = build_headers(lines);
+
+            if (curl_mime_headers(part, part_headers.slist, 1) == CURLE_OK) {
+              part_headers.slist = nullptr;  // owned by the part
+            }
           }
         }
       } else if (nb::try_cast(value, s_file)) {

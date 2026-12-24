@@ -152,3 +152,64 @@ async def tls_server(tls_context):
 
     server.close()
     await server.wait_closed()
+
+
+class Recorder:
+    """Replies to every request and keeps the raw bytes it received."""
+
+    def __init__(self):
+        self.requests = []
+        self.replies = {}
+        self.url = ""
+
+    def reply(self, path, status=200, headers=(), body=b""):
+        self.replies[path] = (status, headers, body)
+
+    async def _serve(self, reader, writer):
+        try:
+            while True:
+                head = await reader.readuntil(b"\r\n\r\n")
+                length = 0
+
+                for line in head.split(b"\r\n")[1:]:
+                    name, _, value = line.partition(b":")
+                    if name.lower() == b"content-length":
+                        length = int(value)
+
+                body = await reader.readexactly(length)
+                self.requests.append(head + body)
+
+                method, path = head.split(b" ", 2)[:2]
+                status, headers, content = self.replies.get(
+                    path.decode().partition("?")[0], (200, (), b"")
+                )
+                lines = [f"HTTP/1.1 {status} Reply", f"Content-Length: {len(content)}"]
+                lines += [f"{name}: {value}" for name, value in headers]
+                writer.write("\r\n".join(lines).encode() + b"\r\n\r\n")
+
+                if method != b"HEAD":
+                    writer.write(content)
+
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+
+@pytest_asyncio.fixture
+async def recorder():
+    recorder = Recorder()
+    server = await asyncio.start_server(recorder._serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    recorder.url = f"http://127.0.0.1:{port}"
+
+    yield recorder
+
+    server.close()
+
+
+@pytest_asyncio.fixture
+async def http1_client(backend):
+    async with Client(http_version="1.1", **backend_kwargs(backend)) as c:
+        yield c
