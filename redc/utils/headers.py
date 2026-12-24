@@ -54,6 +54,10 @@ class Headers(dict):
         self.update(*args, **kwargs)
 
     def __setitem__(self, key: str, value: str | None) -> None:
+        super().__setitem__(key.lower(), value)
+
+    def add(self, key: str, value: str | None) -> None:
+        """Add a header, combining it with any existing value for the same name"""
         key = key.lower()
 
         if key in self:
@@ -128,7 +132,7 @@ class Headers(dict):
         for line in raw_trailers.decode("iso-8859-1").splitlines():
             if ":" in line:
                 k, v = line.split(":", 1)
-                headers[k] = v.strip()
+                headers.add(k, v.strip())
 
         return headers
 
@@ -166,7 +170,7 @@ class Headers(dict):
             for line in lines[1:]:
                 if ":" in line:
                     k, v = line.split(":", 1)
-                    headers[k] = v.strip()
+                    headers.add(k, v.strip())
 
             history.append(
                 History(
@@ -209,7 +213,7 @@ class Headers(dict):
         for line in lines[1:]:
             if ":" in line:
                 k, v = line.split(":", 1)
-                headers[k] = v.strip()
+                headers.add(k, v.strip())
 
         return History(
             url=headers.get("location"),

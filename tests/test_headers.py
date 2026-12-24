@@ -1,4 +1,5 @@
 from redc import Client
+from redc.utils import Headers
 
 
 async def test_headers(client):
@@ -127,3 +128,35 @@ async def test_links_parsing_edge_cases(client):
 
     prev_link = next(x for x in links if x.get("rel") == "prev")
     assert prev_link["title"] == "Previous; Chapter"
+
+
+async def test_default_header_reassignment_replaces_the_value(server_url, backend):
+    async with Client(
+        base_url=server_url,
+        headers={"Authorization": "Bearer old"},
+        backend="threaded" if backend == "threaded" else "asyncio",
+    ) as client:
+        client.default_headers["authorization"] = "Bearer new"
+        response = await client.get("/headers")
+        assert response.json()["headers"]["Authorization"] == "Bearer new"
+
+        client.default_headers.update({"AUTHORIZATION": "Bearer newer"})
+        response = await client.get("/headers")
+        assert response.json()["headers"]["Authorization"] == "Bearer newer"
+
+
+def test_headers_assignment_replaces_and_add_combines():
+    headers = Headers({"X-A": "1", "Set-Cookie": "a=1"})
+    headers["x-a"] = "2"
+    headers["set-cookie"] = "b=2"
+    assert headers == {"x-a": "2", "set-cookie": "b=2"}
+
+    headers.add("X-A", "3")
+    headers.add("Set-Cookie", "c=3")
+    headers.add("Set-Cookie", "d=4")
+    headers.add("X-B", "1")
+    assert headers == {
+        "x-a": "2, 3",
+        "set-cookie": ["b=2", "c=3", "d=4"],
+        "x-b": "1",
+    }
