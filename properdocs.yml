@@ -114,3 +114,4 @@ nav:
       - URL and HTTP status: reference/utilities.md
       - Exceptions: reference/exceptions.md
   - Benchmarks: benchmarks/index.md
+  - Changelog: https://github.com/AYMENJD/redc/releases

@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release_tag: ${{ steps.release_tag.outputs.name }}
+      prerelease: ${{ steps.release_tag.outputs.prerelease }}
       psl: ${{ steps.vars.outputs.psl }}
       curl: ${{ steps.vars.outputs.curl }}
       brotli: ${{ steps.vars.outputs.brotli }}
@@ -28,7 +29,6 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Check release tag
-        if: github.event_name == 'workflow_dispatch'
         id: release_tag
         shell: bash
         run: |
@@ -36,11 +36,19 @@ jobs:
           tag="v$version"
           ref="refs/tags/$tag"
           git check-ref-format "$ref"
+          echo "name=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$version" =~ [a-z] ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version."
+            exit 1
+          fi
 
           remote_tag=$(git ls-remote --refs origin "$ref")
 
           if [[ -z "$remote_tag" ]]; then
-            echo "name=$tag" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -298,19 +306,51 @@ jobs:
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
 
-  tag-release:
+  release:
     needs: [prepare, publish]
-    if: needs.prepare.outputs.release_tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.prepare.outputs.release_tag }}
 
     steps:
       - uses: actions/checkout@v6
         with:
-          token: ${{ github.token }}
+          fetch-depth: 0
 
       - name: Tag the published commit
+        run: |
+          if ! git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+
+      - name: Create the GitHub release
         env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-        run: git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease || 'false' }}
+          CURL_VERSION: ${{ needs.prepare.outputs.curl }}
+          PSL_VERSION: ${{ needs.prepare.outputs.psl }}
+          BROTLI_VERSION: ${{ needs.prepare.outputs.brotli }}
+          ZSTD_VERSION: ${{ needs.prepare.outputs.zstd }}
+          ZLIB_NG_VERSION: ${{ needs.prepare.outputs.zlib_ng }}
+          AWSLC_VERSION: ${{ needs.prepare.outputs.awslc }}
+          NGHTTP2_VERSION: ${{ needs.prepare.outputs.nghttp2 }}
+          NGHTTP3_VERSION: ${{ needs.prepare.outputs.nghttp3 }}
+          NGTCP2_VERSION: ${{ needs.prepare.outputs.ngtcp2 }}
+          CARES_VERSION: ${{ needs.prepare.outputs.cares }}
+        run: |
+          bash .github/workflows/scripts/release-notes.sh "$TAG" > notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$TAG" --verify-tag --title "${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
+
+  docs:
+    needs: [prepare, release]
+    # Betas keep the live docs on the version that pip installs.
+    if: needs.prepare.outputs.prerelease != 'true'
+    permissions:
+      contents: read
+      deployments: write
+    uses: ./.github/workflows/docs.yml
+    secrets: inherit

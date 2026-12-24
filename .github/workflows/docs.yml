@@ -1,9 +1,7 @@
 name: Build and deploy docs
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_call:
   workflow_dispatch:
 
 jobs:
@@ -41,5 +39,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy site --project-name=red-c
+          # Without a branch, a tag is deployed as a preview instead of the live site.
+          command: pages deploy site --project-name=red-c --branch=${{ github.ref_type == 'tag' && 'main' || github.ref_name }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
