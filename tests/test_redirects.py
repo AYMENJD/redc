@@ -84,3 +84,18 @@ async def test_redirect_303_keeps_head(http1_client, recorder):
     recorder.reply("/start", 303, [("Location", "/final")])
     await http1_client.head(f"{recorder.url}/start")
     assert recorder.requests[1].startswith(b"HEAD /final ")
+
+
+async def test_cookies_include_the_final_response(http1_client, recorder):
+    recorder.reply(
+        "/start",
+        302,
+        [("Location", "/final"), ("Set-Cookie", "a=1"), ("Set-Cookie", "b=1")],
+    )
+    recorder.reply(
+        "/final", 200, [("Set-Cookie", "b=2; Path=/"), ("Set-Cookie", "c=3")]
+    )
+
+    response = await http1_client.get(f"{recorder.url}/start")
+    assert response.cookies == {"a": "1", "b": "2", "c": "3"}
+    assert [entry.status_code for entry in response.history] == [302]

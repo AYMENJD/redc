@@ -125,6 +125,14 @@ async def test_trailers_none_without_http_response(raw_client):
     assert r.trailers is None
 
 
+async def test_cookies_and_links_without_http_response(raw_client):
+    r = await raw_client.get("http://127.0.0.1:1/")  # connection refused
+
+    assert r.status_code == -1
+    assert r.cookies == {}
+    assert r.links is None
+
+
 async def test_response_from_raw_header_bytes_with_trailers():
     """Older extensions hand the whole header block over: trailers follow the final response."""
     fields = [None] * 23

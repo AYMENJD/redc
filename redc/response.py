@@ -248,7 +248,7 @@ class Response:
             ``list[dict]`` | ``None``
         """
 
-        if link_header := self.headers.get("link"):
+        if self.headers and (link_header := self.headers.get("link")):
             return parse_link_header(link_header)
 
     @property
@@ -320,12 +320,16 @@ class Response:
             ``dict[str, str]``
         """
         cookies = {}
+        chain = [entry.headers for entry in self.history or ()]
 
-        for entry in self.history:
-            if not entry.headers:
+        if self.redirect_count > 0:
+            chain.append(self.headers)  # the history only has the redirects
+
+        for headers in chain:
+            if not headers:
                 continue
 
-            raw = entry.headers.get("set-cookie")
+            raw = headers.get("set-cookie")
             if raw is None:
                 continue
 
