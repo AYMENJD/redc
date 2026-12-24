@@ -1,6 +1,7 @@
 #include "request_builder.h"
 #include "utils/py_utils.h"
 #include <algorithm>
+#include <memory>
 #include <new>
 #include <stdexcept>
 
@@ -127,18 +128,22 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
     return;
   }
 
-  CURLU *urlp = curl_url();
+  const std::unique_ptr<CURLU, decltype(&curl_url_cleanup)> url_handle(curl_url(), &curl_url_cleanup);
+  CURLU *urlp = url_handle.get();
   if (!urlp) {
     throw std::runtime_error("curl_url(): failed");
   }
 
-  curl_url_set(urlp, CURLUPART_URL, url, 0);
+  // Parse the URL as libcurl does for CURLOPT_URL. A URL it rejects is already
+  // set on the handle, so the transfer reports the error.
+  if (curl_url_set(urlp, CURLUPART_URL, url, CURLU_GUESS_SCHEME | CURLU_NON_SUPPORT_SCHEME) != CURLUE_OK) {
+    return;
+  }
 
   auto append_pair = [&](const string &k, const string &v) {
     string pair = k + "=" + v;
     CURLUcode rc = curl_url_set(urlp, CURLUPART_QUERY, pair.c_str(), CURLU_APPENDQUERY | CURLU_URLENCODE);
     if (rc != CURLUE_OK) {
-      curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Failed to append query param");
     }
   };
@@ -174,7 +179,6 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
     for (auto item : params) {
       py_tuple entry;
       if (!nb::try_cast(item, entry) || entry.size() != 2) {
-        curl_url_cleanup(urlp);
         throw std::runtime_error("curl_url(): params tuple must be (key, value)");
       }
 
@@ -184,31 +188,26 @@ void RequestBuilder::set_params(CURL *easy, const char *url, const py_object &pa
 
   } else if (nb::try_cast(params, s_raw)) {
     if (curl_url_set(urlp, CURLUPART_QUERY, s_raw.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
-      curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Invalid raw query string");
     }
 
   } else if (nb::try_cast(params, b_raw)) {
     string b_str = get_as_string(params);
     if (curl_url_set(urlp, CURLUPART_QUERY, b_str.c_str(), CURLU_APPENDQUERY) != CURLUE_OK) {
-      curl_url_cleanup(urlp);
       throw std::runtime_error("curl_url(): Invalid raw query string");
     }
 
   } else {
-    curl_url_cleanup(urlp);
     throw std::runtime_error("curl_url(): params must be dict, list of tuples, or str/bytes");
   }
 
   char *final_url = nullptr;
   if (curl_url_get(urlp, CURLUPART_URL, &final_url, 0) != CURLUE_OK) {
-    curl_url_cleanup(urlp);
     throw std::runtime_error("curl_url(): Failed to build final URL");
   }
 
   const CURLcode error = curl_easy_setopt(easy, CURLOPT_URL, final_url);
   curl_free(final_url);
-  curl_url_cleanup(urlp);
 
   if (error != CURLE_OK) {
     throw std::invalid_argument(curl_easy_strerror(error));
