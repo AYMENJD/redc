@@ -241,7 +241,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
           string &v = req->mime_data_store.emplace_back(get_as_string(item.second));
 
           curl_mime_name(part, k.c_str());
-          curl_mime_data(part, v.c_str(), CURL_ZERO_TERMINATED);
+          curl_mime_data(part, v.data(), v.size());
         }
       } else if (nb::try_cast(data, data_list) || nb::try_cast(data, data_tuple)) {
         for (auto item : data) {
@@ -252,7 +252,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
             string &v = req->mime_data_store.emplace_back(get_as_string(t[1]));
 
             curl_mime_name(part, k.c_str());
-            curl_mime_data(part, v.c_str(), CURL_ZERO_TERMINATED);
+            curl_mime_data(part, v.data(), v.size());
           }
         }
       }
@@ -354,8 +354,8 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
     auto encode = [&](const string &k, const string &v) {
       if (!buf.empty())
         buf += "&";
-      char *ek = curl_easy_escape(easy, k.c_str(), 0);
-      char *ev = curl_easy_escape(easy, v.c_str(), 0);
+      char *ek = curl_easy_escape(easy, k.data(), static_cast<int>(k.size()));
+      char *ev = curl_easy_escape(easy, v.data(), static_cast<int>(v.size()));
       buf += ek ? ek : "";
       buf += "=";
       buf += ev ? ev : "";
@@ -386,6 +386,7 @@ void RequestBuilder::set_payload(CURL *easy, Request *req, const py_object &raw_
     string raw = get_as_string(data);
     req->post_data_buffer = raw;
     curl_easy_setopt(easy, CURLOPT_POSTFIELDS, req->post_data_buffer.c_str());
+    curl_easy_setopt(easy, CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(req->post_data_buffer.size()));
   }
 }
 
@@ -400,7 +401,7 @@ void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part, cons
 
   } else if (nb::try_cast(content, s_val)) {
     string &s = req->mime_data_store.emplace_back(std::move(s_val));
-    curl_mime_data(part, s.c_str(), CURL_ZERO_TERMINATED);
+    curl_mime_data(part, s.data(), s.size());
 
   } else if (nb::hasattr(content, "readinto")) {
     req->mime_streams.emplace_back(MimeStream{nb::borrow<py_object>(content), content.attr("readinto"), req});
