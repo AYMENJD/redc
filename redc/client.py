@@ -907,9 +907,9 @@ class Client:
 
         if json is not None:
             json = self.json_encoder(json)
-            if headers is None:
-                headers = {}
-            headers["Content-Type"] = "application/json"
+            headers = self.__build_headers(headers, content_type="application/json")
+        else:
+            headers = self.__build_headers(headers)
 
         if timeout is None:
             timeout_ms, connect_timeout_ms = self.__timeout_ms
@@ -920,8 +920,6 @@ class Client:
             timeout_ms, connect_timeout_ms = _timeout_ms(
                 timeout, allow_zero=isinstance(stream_callback, _StreamTransfer)
             )
-
-        headers = self.__build_headers(headers)
 
         if self.__base_url:
             url = f"{self.__base_url}{url.lstrip('/')}"
@@ -2372,9 +2370,15 @@ class Client:
             self.__redc_ext.close()
 
     def __build_headers(
-        self, headers: dict[str | bytes, str | bytes | None] | None
+        self,
+        headers: dict[str | bytes, str | bytes | None] | None,
+        content_type: str | None = None,
     ) -> list[str]:
-        if headers is None and self.__default_headers_list is not None:
+        if (
+            headers is None
+            and content_type is None
+            and self.__default_headers_list is not None
+        ):
             return self.__default_headers_list
 
         h = {k.lower(): v for k, v in self.__default_headers.items()}
@@ -2409,6 +2413,9 @@ class Client:
                 )
 
             h[k] = v
+
+        if content_type is not None:
+            h.setdefault("content-type", content_type)
 
         lines = []
         for name, value in h.items():
