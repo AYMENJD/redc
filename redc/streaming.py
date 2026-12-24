@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from threading import Lock
 
 from .codes import HTTPStatus
 from .exceptions import HTTPError
-from .response import Response
+from .response import Response, _declared_charset
 from .utils import Headers
 
 
@@ -36,15 +36,94 @@ class StreamResponse:
 
         return self._transfer.completed
 
-    def raise_for_status(self) -> None:
-        if 400 <= self.status_code <= 599:
-            reason = HTTPStatus.get_description(self.status_code) or "Unknown"
-            raise HTTPError(self.status_code, f"{self.status_code}: {reason}")
+    @property
+    def reason(self) -> str:
+        """Return the reason phrase for the HTTP status code."""
 
-    def iter_bytes(self) -> AsyncIterator[bytes]:
+        return HTTPStatus.get_description(self.status_code) or "Unknown"
+
+    @property
+    def ok(self) -> bool:
+        """Whether the status code is between 200 and 299."""
+
+        return 200 <= self.status_code <= 299
+
+    def __repr__(self) -> str:
+        return f"<StreamResponse [{self.status_code} {self.reason}]>"
+
+    def raise_for_status(self) -> None:
+        """Raise an :class:`redc.exceptions.HTTPError` for a 4xx or 5xx status."""
+
+        if 400 <= self.status_code <= 599:
+            raise HTTPError(self.status_code, f"{self.status_code}: {self.reason}")
+
+    def iter_bytes(self) -> AsyncGenerator[bytes, None]:
         """Yield decoded body chunks. A response has a single consumer."""
 
         return self._transfer.iter_bytes()
+
+    async def read(self) -> bytes:
+        """Read the rest of the body into memory."""
+
+        return b"".join([chunk async for chunk in self.iter_bytes()])
+
+    async def iter_lines(
+        self, *, encoding: str | None = None, max_line_bytes: int = 1 << 20
+    ) -> AsyncIterator[str]:
+        """Yield the lines of the body without their line endings.
+
+        Lines end with ``\\n`` or ``\\r\\n``. ``encoding`` is the charset the response
+        declares by default, or UTF-8 without one. A line longer than
+        ``max_line_bytes`` raises ``ValueError``.
+        """
+
+        if max_line_bytes < 1:
+            raise ValueError("max_line_bytes must be positive")
+
+        if encoding is None:
+            content_type = self.headers.get("content-type")
+            encoding = (
+                _declared_charset(content_type) if content_type else None
+            ) or "utf-8"
+
+        # Splitting the bytes needs an encoding where a newline is a single byte.
+        if "\n".encode(encoding) != b"\n":
+            raise ValueError(f"iter_lines does not support {encoding}")
+
+        def decode(line: bytes) -> str:
+            if len(line) > max_line_bytes:
+                raise ValueError("A line is longer than max_line_bytes")
+
+            return line.removesuffix(b"\r").decode(encoding)
+
+        parts: list[bytes] = []
+        size = 0
+        body = self.iter_bytes()
+
+        try:
+            async for chunk in body:
+                first, *lines = chunk.split(b"\n")
+                parts.append(first)
+                size += len(first)
+
+                if size > max_line_bytes:
+                    raise ValueError("A line is longer than max_line_bytes")
+
+                if not lines:
+                    continue
+
+                yield decode(b"".join(parts))
+
+                for line in lines[:-1]:
+                    yield decode(line)
+
+                parts = [lines[-1]]
+                size = len(lines[-1])
+
+            if size:
+                yield decode(b"".join(parts))
+        finally:
+            await body.aclose()
 
 
 class _StreamTransfer:
@@ -127,7 +206,7 @@ class _StreamTransfer:
 
             await self.changed.wait()
 
-    async def iter_bytes(self) -> AsyncIterator[bytes]:
+    async def iter_bytes(self) -> AsyncGenerator[bytes, None]:
         if self.started:
             raise RuntimeError("The response body has already been consumed")
 
