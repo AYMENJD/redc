@@ -62,6 +62,38 @@ def _check_body(data: Any) -> Any:
     return data
 
 
+def _normalize_headers(headers: Any, defaults: bool = False) -> dict[str, Any]:
+    if not isinstance(headers, dict):
+        raise TypeError("headers must be a dict")
+
+    normalized = {}
+
+    for name, value in headers.items():
+        if isinstance(name, bytes):
+            name = name.decode("latin-1")
+        elif not isinstance(name, str):
+            raise TypeError(
+                f"header name must be str or bytes, got {type(name).__name__}"
+            )
+
+        name = name.strip().lower()
+
+        if not name:
+            raise ValueError("header name cannot be empty")
+
+        if isinstance(value, bytes):
+            value = value.decode("latin-1")
+        elif value is not None and not isinstance(value, str) and not defaults:
+            raise TypeError(
+                f"header value for '{name}' must be str or bytes, "
+                f"got {type(value).__name__}"
+            )
+
+        normalized[name] = value
+
+    return normalized
+
+
 def _check_tls_version(name: str, value: str) -> None:
     assert isinstance(value, str), f"{name} must be string"
     assert value in _SSL_VERSIONS, (
@@ -326,7 +358,9 @@ class Client:
             parse_base_url(base_url) if isinstance(base_url, str) else None
         )
 
-        self.__default_headers = Headers(headers if isinstance(headers, dict) else {})
+        self.__default_headers = Headers(
+            {} if headers is None else _normalize_headers(headers, defaults=True)
+        )
 
         self.__default_http_version = http_version
         self.__default_tls_version = tls_version
@@ -374,8 +408,12 @@ class Client:
         if "user-agent" not in self.__default_headers:
             self.__default_headers["user-agent"] = f"redc/{redc.__version__}"
 
-        self.__default_headers_list: list[str] | None = None
-        self.__default_headers_list = self.__build_headers(None)
+        # Header lines of requests without their own headers, by the arguments of
+        # __build_headers. None once default_headers was handed out.
+        self.__default_header_lines: (
+            dict[tuple[str | None, tuple[str, ...]], list[str]] | None
+        ) = {}
+        default_lines = self.__build_headers(None)
 
         self.__redc_ext = RedC(
             read_buffer_size=read_buffer_size,
@@ -387,11 +425,7 @@ class Client:
             pool_min_size=pool_min_size,
             pool_max_size=pool_max_size,
             threaded=self.__threaded,
-            default_headers=(
-                self.__default_headers_list
-                if len(self.__default_headers_list) >= 32
-                else None
-            ),
+            default_headers=default_lines if len(default_lines) >= 32 else None,
         )
 
         if isinstance(ca_bundle, bytes):
@@ -482,7 +516,7 @@ class Client:
         """Returns the mutable default headers for subsequent requests."""
 
         # Once exposed, the mapping can change through any retained reference.
-        self.__default_headers_list = None
+        self.__default_header_lines = None
         return self.__default_headers
 
     @property
@@ -2443,55 +2477,35 @@ class Client:
         content_type: str | None = None,
         remove: tuple[str, ...] = (),
     ) -> list[str]:
-        if (
-            headers is None
-            and content_type is None
-            and not remove
-            and self.__default_headers_list is not None
-        ):
-            return self.__default_headers_list
+        cache = self.__default_header_lines
 
-        h = {k.lower(): v for k, v in self.__default_headers.items()}
-        if headers is None:
-            headers = {}
-        if not isinstance(headers, dict):
-            raise TypeError("headers must be a dict")
+        if headers is None and cache is not None:
+            lines = cache.get((content_type, remove))
 
-        for k, v in headers.items():
-            if not isinstance(k, (str, bytes)):
-                raise TypeError(
-                    f"header name must be str or bytes, got {type(k).__name__}"
-                )
+            if lines is not None:
+                return lines
 
-            if isinstance(k, bytes):
-                k = k.decode("latin-1")
+        if cache is None:
+            # The mapping is public now, so check it again on every request.
+            merged = _normalize_headers(self.__default_headers, defaults=True)
+        else:
+            merged = dict(self.__default_headers)
 
-            k = k.strip().lower()
-            if not k:
-                raise ValueError("header name cannot be empty")
-
-            if v is None:
-                pass
-            elif isinstance(v, bytes):
-                v = v.decode("latin-1")
-            elif isinstance(v, str):
-                pass
-            else:
-                raise TypeError(
-                    f"header value for '{k}' must be str or bytes, "
-                    f"got {type(v).__name__}"
-                )
-
-            h[k] = v
+        if headers is not None:
+            merged.update(_normalize_headers(headers))
 
         if content_type is not None:
-            h.setdefault("content-type", content_type)
+            merged.setdefault("content-type", content_type)
 
-        lines = [f"{name}:" for name in remove if name not in h]
-        for name, value in h.items():
-            values = value if isinstance(value, list) else (value,)
-            for item in values:
+        lines = [f"{name}:" for name in remove if name not in merged]
+
+        for name, value in merged.items():
+            for item in value if isinstance(value, list) else (value,):
                 lines.append(
                     f"{name};" if item is None or item == "" else f"{name}: {item}"
                 )
+
+        if headers is None and cache is not None:
+            cache[content_type, remove] = lines
+
         return lines

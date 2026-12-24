@@ -1,3 +1,5 @@
+import pytest
+
 from redc import Client
 from redc.utils import Headers
 
@@ -160,3 +162,34 @@ def test_headers_assignment_replaces_and_add_combines():
         "set-cookie": ["b=2", "c=3", "d=4"],
         "x-b": "1",
     }
+
+
+async def test_default_headers_are_normalized(recorder):
+    headers = {b"X-Bytes": b"value", "X-Number": 0, "X-Empty": None}
+
+    async with Client(headers=headers, http_version="1.1") as client:
+        for kwargs in ({}, {"data": b"x"}, {"json": 1}, {"headers": {"X-Bytes": "b"}}):
+            await client.post(recorder.url, **kwargs)
+
+    for request in recorder.requests:
+        head = request.split(b"\r\n\r\n")[0] + b"\r\n"
+        assert b"\r\nx-number: 0\r\n" in head
+        assert b"\r\nx-empty:" in head
+
+    assert [b"x-bytes: value\r\n" in r for r in recorder.requests] == [True] * 3 + [False]
+    assert b"\r\nx-bytes: b\r\n" in recorder.requests[3]
+
+
+async def test_default_headers_must_be_a_dict():
+    with pytest.raises(TypeError, match="headers must be a dict"):
+        Client(headers=[("a", "b")])
+
+
+async def test_body_headers_do_not_leak_between_requests(http1_client, recorder):
+    for _ in range(2):
+        await http1_client.post(recorder.url, json={})
+        await http1_client.post(recorder.url)
+        await http1_client.post(recorder.url, data=b"x")
+
+    types = [r.lower().count(b"content-type:") for r in recorder.requests]
+    assert types == [1, 0, 1] * 2
