@@ -32,5 +32,5 @@ function followReferenceLink() {
   }
 }
 
-document$.subscribe(followReferenceLink);
+followReferenceLink();
 window.addEventListener("hashchange", followReferenceLink);

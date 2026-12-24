@@ -8,57 +8,26 @@ edit_uri: ""
 copyright: Copyright &copy; 2025–2026 RedC
 
 theme:
-  name: material
-  logo: assets/redc-icon.svg
-  favicon: assets/redc-icon.svg
-  icon:
-    repo: fontawesome/brands/github
-  font: false
-  features:
-    - navigation.tabs
-    - navigation.tabs.sticky
-    - navigation.sections
-    - navigation.instant
-    - navigation.indexes
-    - navigation.top
-    - content.code.copy
-    - search.suggest
-    - search.highlight
-    - toc.follow
-  palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/brightness-7
-        name: Dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/brightness-4
-        name: Light mode
-
-extra:
-  generator: false
-
-extra_css:
-  - stylesheets/extra.css
+  name: null
+  custom_dir: theme
+  static_templates:
+    - 404.html
+  search_index_only: true
 
 extra_javascript:
   - javascripts/reference-links.js
-  - javascripts/tabs.js
   - javascripts/benchmark-sort.js
 
 watch:
   - docs_social_hook.py
   - docs_benchmark_hook.py
+  - docs_home_hook.py
+  - theme
 
 hooks:
   - docs_social_hook.py
   - docs_benchmark_hook.py
+  - docs_home_hook.py
 
 plugins:
   - search
@@ -71,6 +40,7 @@ plugins:
               - docs/griffe_native.py:AttachNative
               - docs/griffe_native.py:StripBuiltinDocs
             docstring_style: google
+            line_length: 72
             docstring_options:
               warnings: false
             show_source: false
@@ -98,8 +68,7 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - pymdownx.details
-  - pymdownx.highlight:
-      anchor_linenums: true
+  - pymdownx.highlight
   - pymdownx.inlinehilite
   - pymdownx.snippets
 

@@ -21,7 +21,7 @@ _EXAMPLE = re.compile(
     re.MULTILINE,
 )
 # Parameter types are already shown in a code cell, so drop the Sphinx ticks.
-_ARG_TYPE = re.compile(r"\(``([^`()]+)``(?:, \*optional\*)?\)")
+_ARG_TYPE = re.compile(r"\((``[^`()]+``(?: \| ``[^`()]+``)*)(?:, \*optional\*)?\)")
 _LITERAL = re.compile(r"``([^`]+)``")
 
 # Inspection copies int.__doc__ onto every integer constant.
@@ -74,7 +74,10 @@ def _for_reference(text: str) -> str:
 
     text = _EXAMPLE.sub(example, text)
     text = _ARG_TYPE.sub(
-        lambda m: f"({m.group(1)}{', optional' if '*optional*' in m.group(0) else ''})",
+        lambda m: (
+            f"({m.group(1).replace('``', '')}"
+            f"{', optional' if '*optional*' in m.group(0) else ''})"
+        ),
         text,
     )
     return _LITERAL.sub(r"`\1`", text)

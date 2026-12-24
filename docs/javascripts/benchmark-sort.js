@@ -1,5 +1,3 @@
-let selectedBenchmarkLoop = "asyncio";
-
 function enableBenchmarkSorting(table) {
   const headers = Array.from(table.tHead.rows[0].cells).slice(1);
   const body = table.tBodies[0];
@@ -39,30 +37,37 @@ function enableBenchmarkSorting(table) {
   });
 }
 
-document$.subscribe(() => {
-  document.querySelectorAll(".benchmark-results table").forEach((table) => {
-    if (!table.querySelector(".benchmark-sort")) {
-      enableBenchmarkSorting(table);
+document.querySelectorAll(".benchmark-results table").forEach((table) => {
+  const cells = Array.from(table.tBodies[0].rows, (row) => row.cells[1]);
+  const values = cells.map((cell) => Number.parseFloat(cell.textContent.replaceAll(",", "")));
+  const largest = Math.max(...values.filter(Number.isFinite));
+
+  cells.forEach((cell, index) => {
+    if (Number.isFinite(values[index])) {
+      const [median, range] = cell.textContent.split(" (");
+      if (range) {
+        const small = document.createElement("small");
+        small.textContent = `(${range}`;
+        cell.replaceChildren(`${median} `, small);
+      }
+      cell.style.setProperty("--size", values[index] / largest);
     }
   });
+  enableBenchmarkSorting(table);
+});
 
-  const control = document.querySelector(".benchmark-loop");
+const loopControl = document.querySelector(".benchmark-loop");
+
+if (loopControl && document.querySelector('.benchmark-results [data-benchmark-loop="uvloop"]')) {
   const panels = document.querySelectorAll("[data-benchmark-loop]");
-  if (!control || !document.querySelector('.benchmark-results [data-benchmark-loop="uvloop"]')) {
-    return;
-  }
-
-  function showLoop(loop) {
-    selectedBenchmarkLoop = loop;
+  const showLoop = (loop) => {
     for (const panel of panels) {
       panel.hidden = panel.dataset.benchmarkLoop !== loop;
     }
-  }
+  };
 
-  if (control.hidden) {
-    control.querySelector(`[value="${selectedBenchmarkLoop}"]`).checked = true;
-    control.addEventListener("change", (event) => showLoop(event.target.value));
-    showLoop(selectedBenchmarkLoop);
-    control.hidden = false;
-  }
-});
+  // The browser restores the checked option after a reload.
+  loopControl.addEventListener("change", (event) => showLoop(event.target.value));
+  showLoop(loopControl.querySelector(":checked").value);
+  loopControl.hidden = false;
+}

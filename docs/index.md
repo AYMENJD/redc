@@ -1,19 +1,15 @@
 ---
 description: Async HTTP for Python, powered by libcurl. Make a request, stream a response, or compare both backends.
+template: home.html
 hide:
   - navigation
   - toc
 ---
 
-<section class="home-hero" aria-label="RedC" markdown>
-<div class="hero-content" markdown>
+<section class="hero" aria-label="RedC" markdown>
+<div class="hero-text" markdown>
 
-<div class="hero-brand" aria-hidden="true">
-  <img class="hero-brand__symbol" src="assets/redc-icon.svg" alt="" width="64" height="64">
-  <img class="hero-brand__wordmark" src="assets/redc-logo.svg" alt="" width="454" height="146">
-</div>
-
-# Async HTTP<br>for Python.
+# Async HTTP for Python.
 
 RedC brings libcurl to asyncio, with connection pooling, streaming, WebSockets/SSE, and HTTP/3 with automatic fallback.
 
@@ -21,52 +17,86 @@ RedC brings libcurl to asyncio, with connection pooling, streaming, WebSockets/S
 pip install redc
 ```
 
-<div class="hero-actions" markdown>
-[Quickstart](getting-started/quickstart.md){ .md-button .md-button--primary }
-[View benchmarks](benchmarks/index.md){ .md-button }
-</div>
+[Quickstart](getting-started/quickstart.md){ .button }
+[API reference](reference.md){ .button .button-quiet }
 
 </div>
-<div class="hero-code" markdown>
+<!-- home-samples -->
+</section>
 
-```python title="example.py"
---8<-- "docs/snippets/first-request.py"
-```
+<section class="home-race" aria-label="Benchmarks" markdown>
+<!-- home-race -->
 
-</div>
+[See every workload and how it was measured](benchmarks/index.md)
+
 </section>
 
 <section class="home-guides" aria-labelledby="build-with-redc" markdown>
 
 ## Build with RedC { #build-with-redc }
 
-<ul class="link-grid" markdown="block">
+<ul class="topics" markdown="block">
 <li markdown="block">
 
-### [Make concurrent requests](guides/concurrency.md)
+### [Two backends](guides/client.md)
 
-Reuse one client and set how many requests run at once.
+Run libcurl on your event loop, or on its own thread. The async API is the same.
 
 </li>
 <li markdown="block">
 
-### [Stream a body](guides/streaming.md)
+### [Concurrent requests](guides/concurrency.md)
+
+Share one connection pool and set how many requests run at once.
+
+</li>
+<li markdown="block">
+
+### [JSON, forms and files](guides/requests.md)
+
+Send JSON, multipart uploads, cookies, and authenticated requests.
+
+</li>
+<li markdown="block">
+
+### [Streaming](guides/streaming.md)
 
 Read downloads as they arrive or upload from an async source.
 
 </li>
 <li markdown="block">
 
-### [Open a WebSocket](guides/websockets.md)
+### [WebSockets](guides/websockets.md)
 
 Send and receive messages with the same client.
 
 </li>
 <li markdown="block">
 
-### [Read the API reference](reference.md)
+### [Response timings](guides/response.md)
 
-Look up client options, response fields, and exceptions.
+See DNS, connect, TLS, and first-byte times on every response.
+
+</li>
+<li markdown="block">
+
+### [TLS control](guides/tls.md)
+
+Set the TLS version, CA bundle, and key exchange groups.
+
+</li>
+<li markdown="block">
+
+### [Proxies, DNS and sockets](guides/connections.md)
+
+Route through a proxy, DNS over HTTPS, or a Unix socket.
+
+</li>
+<li markdown="block">
+
+### [URL parsing](guides/url.md)
+
+Parse, edit, and validate URLs with libcurl's own parser.
 
 </li>
 </ul>
