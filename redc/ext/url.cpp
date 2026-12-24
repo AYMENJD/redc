@@ -290,10 +290,10 @@ struct CurlURL {
   }
 };
 
-#define BIND_URL_PART(name, CURL_PART)                              \
+#define BIND_URL_PART(name, CURL_PART, doc)                         \
   .def_prop_rw(                                                     \
       name, [](const CurlURL &u) { return u.get_part(CURL_PART); }, \
-      [](CurlURL &u, std::optional<std::string_view> v) { u.set_part(CURL_PART, v); })
+      [](CurlURL &u, std::optional<std::string_view> v) { u.set_part(CURL_PART, v); }, doc)
 
 NB_MODULE(redc_ext_url, m) {
   nb::class_<CurlURL>(m, "CurlURL",
@@ -360,11 +360,16 @@ Args:
         URL to parse
 )doc")
 
-          BIND_URL_PART("scheme", CURLUPART_SCHEME) BIND_URL_PART("user", CURLUPART_USER)
-              BIND_URL_PART("password", CURLUPART_PASSWORD) BIND_URL_PART("options", CURLUPART_OPTIONS)
-                  BIND_URL_PART("host", CURLUPART_HOST) BIND_URL_PART("zoneid", CURLUPART_ZONEID)
-                      BIND_URL_PART("path", CURLUPART_PATH) BIND_URL_PART("query", CURLUPART_QUERY)
-                          BIND_URL_PART("fragment", CURLUPART_FRAGMENT)
+          BIND_URL_PART("scheme", CURLUPART_SCHEME, "URL scheme, such as ``https``")
+              BIND_URL_PART("user", CURLUPART_USER, "Username, or ``None`` if missing")
+                  BIND_URL_PART("password", CURLUPART_PASSWORD, "Password, or ``None`` if missing")
+                      BIND_URL_PART("options", CURLUPART_OPTIONS, "Login options, or ``None`` if missing")
+                          BIND_URL_PART("host", CURLUPART_HOST, "Hostname or IP address")
+                              BIND_URL_PART("zoneid", CURLUPART_ZONEID, "IPv6 zone identifier, or ``None`` if missing")
+                                  BIND_URL_PART("path", CURLUPART_PATH, "URL path") BIND_URL_PART(
+                                      "query", CURLUPART_QUERY, "Query string without ``?``, or ``None`` if missing")
+                                      BIND_URL_PART("fragment", CURLUPART_FRAGMENT,
+                                                    "Fragment without ``#``, or ``None`` if missing")
 
       .def_prop_rw("port", &CurlURL::get_port, &CurlURL::set_port,
                    R"doc(

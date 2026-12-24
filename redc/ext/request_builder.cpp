@@ -546,8 +546,8 @@ void RequestBuilder::handle_mime_content(Request *req, curl_mimepart *part, cons
 
     MimeStream *stream = &req->mime_streams.back();
 
-    curl_mime_data_cb(part, range.size, RedC::mime_read_callback,
-                      range.start >= 0 ? RedC::mime_seek_callback : nullptr, nullptr, stream);
+    curl_mime_data_cb(part, range.size, RedC::mime_read_callback, range.start >= 0 ? RedC::mime_seek_callback : nullptr,
+                      nullptr, stream);
 
   } else {
     throw nb::type_error("a file must be a path, bytes, or a binary file object");

@@ -698,9 +698,47 @@ class Client:
     ) -> AsyncIterator[AsyncIterator[ServerSentEvent]]:
         """Consume a server-sent event stream over HTTP.
 
-        Set ``timeout`` in seconds for a total transfer deadline. Omit it to keep
-        the stream open without a total deadline. ``read_timeout`` limits the wait
-        for body bytes.
+        Example:
+            .. code-block:: python
+
+                >>> async with client.sse("/events", read_timeout=60) as events:
+                ...     async for event in events:
+                ...         print(event.data)
+
+        Args:
+            url (``str``):
+                The URL of the stream, or a path if ``base_url`` is specified in ``Client``
+
+            method (``str``, *optional*):
+                The HTTP method to use. Default is ``GET``
+
+            headers (``dict[str, str]``, *optional*):
+                Headers to include in the request. ``Accept`` is ``text/event-stream`` unless set here.
+                Default is ``None``
+
+            read_timeout (``float``, *optional*):
+                Longest wait for body bytes in seconds. Comments the server sends as a heartbeat count too.
+                Default is ``None``, which waits without a limit
+
+            max_event_bytes (``int``, *optional*):
+                Largest event to accept. Default is ``1048576`` (1 MiB)
+
+            **kwargs:
+                Any other argument of :meth:`redc.Client.request` or ``max_buffer_bytes``. ``timeout``
+                sets a deadline for the whole stream, which has none by default
+
+        Raises:
+            ``HTTPError``:
+                If the status code is between 400 and 599
+
+            ``CurlError``:
+                If the request fails before the response headers, or while reading events
+
+            ``ValueError``:
+                If the response is not an event stream, or an event exceeds ``max_event_bytes``
+
+            ``asyncio.TimeoutError``:
+                If ``read_timeout`` passes without any bytes
         """
 
         if read_timeout is not None and read_timeout <= 0:
@@ -749,8 +787,37 @@ class Client:
     ) -> AsyncIterator[StreamResponse]:
         """Open an HTTP response and consume its body with an async iterator.
 
-        ``timeout`` sets the total transfer deadline in seconds. ``None`` uses the
-        client default. Use ``(None, connect)`` for a stream without a total deadline.
+        Example:
+            .. code-block:: python
+
+                >>> async with client.stream("GET", "/big-file") as response:
+                ...     async for chunk in response.iter_bytes():
+                ...         print(len(chunk))
+
+        Args:
+            method (``str``):
+                The HTTP method to use (e.g., "GET", "POST")
+
+            url (``str``):
+                The URL to send the request to or path if ``base_url`` is specified in ``Client``
+
+            timeout (``float`` | ``tuple``, *optional*):
+                Total transfer deadline in seconds, including the body. Use ``(total, connect)`` to set a
+                separate connection timeout and ``(None, connect)`` for a stream without a total deadline.
+                ``None`` uses the client default.
+
+            max_buffer_bytes (``int``, *optional*):
+                Amount of unread data that pauses the transfer. Default is ``262144`` (256 KiB)
+
+            **kwargs:
+                Any other argument of :meth:`redc.Client.request`
+
+        Raises:
+            ``CurlError``:
+                If the request fails before the response headers, or while reading the body
+
+            ``HTTPError``:
+                If the client has ``raise_for_status=True`` and the status code is between 400 and 599
         """
 
         if not isinstance(max_buffer_bytes, int) or max_buffer_bytes <= 0:
@@ -792,11 +859,13 @@ class Client:
         ) = None,
         json: Any = None,
         data: (
-            dict[str, str]
+            dict[str, str | list[str]]
             | list[tuple[str, str]]
             | tuple[tuple[str, str], ...]
             | str
             | bytes
+            | bytearray
+            | memoryview
             | BinaryIO
             | AsyncBody
             | None
@@ -878,22 +947,27 @@ class Client:
             url (``str``):
                 The URL to send the request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
-            json (``dict``, *optional*):
-                JSON data to send in the request body. Default is ``None``
+            json (``Any``, *optional*):
+                Value to send as a JSON body. Cannot be combined with ``data`` or ``files``.
+                Default is ``None``
 
-            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO``, *optional*):
+            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO`` | :class:`redc.AsyncBody`, *optional*):
                 Data to send in the body of the Request.
                 - If a **dict** or **list of tuples**: Sends as ``application/x-www-form-urlencoded``.
-                - If **bytes** or **str**: Sends as raw body.
-                - If a **file-like object** (has ``readinto``): Streams the data.
+                  A list as a **dict** value repeats the field.
+                - If **bytes**, **bytearray**, **memoryview** or **str**: Sends as raw body.
+                - If a binary **file-like object** (has ``readinto``): Streams the data.
+                - If an **AsyncBody**: Streams what an async iterator yields.
                 - If ``files`` is provided, ``data`` constitutes the non-file fields of the multipart request.
                 Default is ``None``
 
-            files (``dict``, *optional*):
-                Dictionary of ``name': file-val`` for multipart encoding upload.
+            files (``dict`` | ``list[tuple]``, *optional*):
+                Dictionary of ``name: file-val``, or a list of such pairs to repeat a name, for multipart encoding upload.
                 ``file-val`` can be
                 - A **string** (file path).
                 - **bytes** (file content).
@@ -985,6 +1059,20 @@ class Client:
 
         Returns:
             :class:`redc.Response`
+
+        Raises:
+            ``TypeError``:
+                If an argument has the wrong type
+
+            ``ValueError``:
+                If an argument has an invalid value, such as a header with a line break
+
+            ``HTTPError``:
+                If the client has ``raise_for_status=True`` and the status code is between 400 and 599
+
+            ``CurlError``:
+                If the client has ``raise_for_status=True`` and the request fails. Otherwise the response
+                has a ``status_code`` of ``-1``
         """
 
         if method not in _METHODS:
@@ -1247,8 +1335,10 @@ class Client:
             url (``str``):
                 The URL to send the GET request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             headers (``dict[str, str]``, *optional*):
                 Headers to include in the request. Default is ``None``
@@ -1406,8 +1496,10 @@ class Client:
             url (``str``):
                 The URL to send the HEAD request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             headers (``dict[str, str]``, *optional*):
                 Headers to include in the request. Default is ``None``
@@ -1522,11 +1614,13 @@ class Client:
         ) = None,
         json: Any = None,
         data: (
-            dict[str, str]
+            dict[str, str | list[str]]
             | list[tuple[str, str]]
             | tuple[tuple[str, str], ...]
             | str
             | bytes
+            | bytearray
+            | memoryview
             | BinaryIO
             | AsyncBody
             | None
@@ -1609,22 +1703,26 @@ class Client:
             url (``str``):
                 The URL to send the POST request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             json (``Any``, *optional*):
                 JSON data to send in the request body. Default is ``None``
 
-            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO``, *optional*):
+            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO`` | :class:`redc.AsyncBody`, *optional*):
                 Data to send in the body of the Request.
                 - If a **dict** or **list of tuples**: Sends as ``application/x-www-form-urlencoded``.
-                - If **bytes** or **str**: Sends as raw body.
-                - If a **file-like object** (has ``readinto``): Streams the data.
+                  A list as a **dict** value repeats the field.
+                - If **bytes**, **bytearray**, **memoryview** or **str**: Sends as raw body.
+                - If a binary **file-like object** (has ``readinto``): Streams the data.
+                - If an **AsyncBody**: Streams what an async iterator yields.
                 - If ``files`` is provided, ``data`` constitutes the non-file fields of the multipart request.
                 Default is ``None``
 
-            files (``dict``, *optional*):
-                Dictionary of ``name': file-val`` for multipart encoding upload.
+            files (``dict`` | ``list[tuple]``, *optional*):
+                Dictionary of ``name: file-val``, or a list of such pairs to repeat a name, for multipart encoding upload.
                 ``file-val`` can be
                 - A **string** (file path).
                 - **bytes** (file content).
@@ -1760,11 +1858,13 @@ class Client:
         ) = None,
         json: Any = None,
         data: (
-            dict[str, str]
+            dict[str, str | list[str]]
             | list[tuple[str, str]]
             | tuple[tuple[str, str], ...]
             | str
             | bytes
+            | bytearray
+            | memoryview
             | BinaryIO
             | AsyncBody
             | None
@@ -1847,22 +1947,26 @@ class Client:
             url (``str``):
                 The URL to send the PUT request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             json (``Any``, *optional*):
                 JSON data to send in the request body. Default is ``None``
 
-            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO``, *optional*):
+            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO`` | :class:`redc.AsyncBody`, *optional*):
                 Data to send in the body of the Request.
                 - If a **dict** or **list of tuples**: Sends as ``application/x-www-form-urlencoded``.
-                - If **bytes** or **str**: Sends as raw body.
-                - If a **file-like object** (has ``readinto``): Streams the data.
+                  A list as a **dict** value repeats the field.
+                - If **bytes**, **bytearray**, **memoryview** or **str**: Sends as raw body.
+                - If a binary **file-like object** (has ``readinto``): Streams the data.
+                - If an **AsyncBody**: Streams what an async iterator yields.
                 - If ``files`` is provided, ``data`` constitutes the non-file fields of the multipart request.
                 Default is ``None``
 
-            files (``dict``, *optional*):
-                Dictionary of ``name': file-val`` for multipart encoding upload.
+            files (``dict`` | ``list[tuple]``, *optional*):
+                Dictionary of ``name: file-val``, or a list of such pairs to repeat a name, for multipart encoding upload.
                 ``file-val`` can be
                 - A **string** (file path).
                 - **bytes** (file content).
@@ -1998,11 +2102,13 @@ class Client:
         ) = None,
         json: Any = None,
         data: (
-            dict[str, str]
+            dict[str, str | list[str]]
             | list[tuple[str, str]]
             | tuple[tuple[str, str], ...]
             | str
             | bytes
+            | bytearray
+            | memoryview
             | BinaryIO
             | AsyncBody
             | None
@@ -2085,22 +2191,26 @@ class Client:
             url (``str``):
                 The URL to send the PATCH request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             json (``Any``, *optional*):
                 JSON data to send in the request body. Default is ``None``
 
-            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO``, *optional*):
+            data (``dict`` | ``list[tuple]`` | ``bytes`` | ``str`` | ``BinaryIO`` | :class:`redc.AsyncBody`, *optional*):
                 Data to send in the body of the Request.
                 - If a **dict** or **list of tuples**: Sends as ``application/x-www-form-urlencoded``.
-                - If **bytes** or **str**: Sends as raw body.
-                - If a **file-like object** (has ``readinto``): Streams the data.
+                  A list as a **dict** value repeats the field.
+                - If **bytes**, **bytearray**, **memoryview** or **str**: Sends as raw body.
+                - If a binary **file-like object** (has ``readinto``): Streams the data.
+                - If an **AsyncBody**: Streams what an async iterator yields.
                 - If ``files`` is provided, ``data`` constitutes the non-file fields of the multipart request.
                 Default is ``None``
 
-            files (``dict``, *optional*):
-                Dictionary of ``name': file-val`` for multipart encoding upload.
+            files (``dict`` | ``list[tuple]``, *optional*):
+                Dictionary of ``name: file-val``, or a list of such pairs to repeat a name, for multipart encoding upload.
                 ``file-val`` can be
                 - A **string** (file path).
                 - **bytes** (file content).
@@ -2273,8 +2383,10 @@ class Client:
             url (``str``):
                 The URL to send the DELETE request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             headers (``dict[str, str]``, *optional*):
                 Headers to include in the request. Default is ``None``
@@ -2432,8 +2544,10 @@ class Client:
             url (``str``):
                 The URL to send the OPTIONS request to or path if ``base_url`` is specified in ``Client``
 
-            params (``dict[str, str]`` | ``tuple[str, str]`` | ``str`` | ``bytes``, *optional*):
-                Query parameters to include in the request. Default is ``None``
+            params (``dict`` | ``list[tuple]`` | ``str`` | ``bytes``, *optional*):
+                Query parameters to add to the URL. A list as a **dict** value repeats the name.
+                Names and values are percent-encoded, while ``str`` and ``bytes`` are used as a finished
+                query string. Default is ``None``
 
             headers (``dict[str, str]``, *optional*):
                 Headers to include in the request. Default is ``None``
@@ -2556,8 +2670,51 @@ class Client:
     ) -> AsyncIterator[WebSocket]:
         """Connect to an absolute ws:// or wss:// URL.
 
-        ``timeout`` sets the handshake deadline in seconds. ``None`` uses the
-        client default.
+        Example:
+            .. code-block:: python
+
+                >>> async with client.websocket("wss://example.com/ws") as socket:
+                ...     await socket.send("hello")
+                ...     print(await socket.recv())
+
+        Args:
+            url (``str``):
+                Absolute ``ws://`` or ``wss://`` URL. ``base_url`` does not apply
+
+            headers (``dict[str, str]``, *optional*):
+                Headers to include in the handshake. Default is ``None``
+
+            verify (``bool``, *optional*):
+                Whether to verify SSL certificates. Default is ``None``, which uses the client value
+
+            cert (``str``, *optional*):
+                Path to a CA certificate bundle file for SSL/TLS verification.
+                Default is ``None``, which uses the client value
+
+            proxy_url (``str``, *optional*):
+                The proxy server URL to use. ``""`` skips the proxy of the client.
+                Default is ``None``, which uses the client value
+
+            no_proxy (``str``, *optional*):
+                Comma-separated hosts that skip the proxy. Default is ``None``, which uses the client value
+
+            auth (``tuple`` | ``str``, *optional*):
+                Credentials for the handshake, as in :meth:`redc.Client.request`.
+                Default is ``None``, which uses the client value
+
+            timeout (``float`` | ``tuple``, *optional*):
+                Handshake deadline in seconds. Use ``(total, connect)`` to set a separate connection timeout.
+                ``None`` uses the client default.
+
+            max_message_bytes (``int``, *optional*):
+                Largest message to send or receive. Default is ``16777216`` (16 MiB)
+
+        Raises:
+            ``ValueError``:
+                If the URL is not an absolute ``ws://`` or ``wss://`` URL
+
+            ``RuntimeError``:
+                If the client is closed or the server refuses the upgrade
         """
 
         if self.__websocket_closing or not self.is_running:

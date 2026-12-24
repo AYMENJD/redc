@@ -11,7 +11,19 @@ from .redc_ext import _READFUNC_PAUSE
 
 @dataclass(frozen=True)
 class AsyncBody:
-    """A one-shot async iterable of bytes, optionally with a known total length."""
+    """A one-shot async iterable of bytes, optionally with a known total length.
+
+    Args:
+        chunks (``AsyncIterable[bytes]``):
+            Yields the body
+
+        length (``int``, *optional*):
+            Exact size of the body in bytes. Without it, HTTP/1.1 uses chunked encoding.
+            Default is ``None``
+
+        max_buffer_bytes (``int``, *optional*):
+            Amount of queued data that pauses the iterable. Default is ``262144`` (256 KiB)
+    """
 
     chunks: AsyncIterable[bytes]
     length: int | None = None

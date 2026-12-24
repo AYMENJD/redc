@@ -13,7 +13,21 @@ _END_OF_LINE = re.compile(rb"\r\n|[\r\n]")
 
 @dataclass(frozen=True)
 class ServerSentEvent:
-    """A server-sent event assembled from one or more data lines."""
+    """A server-sent event assembled from one or more data lines.
+
+    Attributes:
+        data (``str``):
+            Data lines joined with newlines
+
+        event (``str``):
+            Event type
+
+        id (``str``):
+            Last event ID the server sent, which can come from an earlier event
+
+        retry (``int``, *optional*):
+            Reconnection delay the server asks for, in milliseconds
+    """
 
     data: str
     event: str = "message"
@@ -21,6 +35,8 @@ class ServerSentEvent:
     retry: int | None = None
 
     def json(self) -> Any:
+        """Parse the data as JSON."""
+
         return json_loads(self.data)
 
 
