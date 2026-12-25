@@ -29,7 +29,7 @@ async with client.websocket(url) as socket:
 
 `send()` accepts text or bytes. `recv()` returns an assembled message as `str` or `bytes`, or `None` after a peer close frame. `max_message_bytes` limits messages in both directions.
 
-The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, `auth`, proxy, `verify`, CA bundle, client certificate, public-key pinning, OCSP stapling requirement, TLS version range, TLS groups, and default timeout.
+The connection uses a dedicated libcurl HTTP/1.1 upgrade and inherits the client's headers, `auth`, proxy, `verify`, CA bundle, client certificate, public-key pinning, OCSP stapling requirement, TLS version range, TLS groups, network interface, Unix socket, IP version, DNS settings, netrc file, and default timeout.
 
 Set `client.websocket(url, timeout=10)` to give the handshake ten seconds. To limit how long you wait for a message, wrap `socket.recv()` with `asyncio.wait_for()` as shown above.
 

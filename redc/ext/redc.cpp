@@ -10,7 +10,7 @@
 #include <sstream>
 #include <stdexcept>
 #ifndef _WIN32
-#  include <unistd.h>
+#include <unistd.h>
 #endif
 
 static CurlGlobalInit g;
@@ -132,6 +132,31 @@ void set_client_cert(CURL *easy, const char *cert, const char *key, const char *
 
   if (!isNullOrEmpty(password)) {
     set_required_option(easy, CURLOPT_KEYPASSWD, password);
+  }
+}
+
+void set_network_options(CURL *easy, const char *interface_name, const char *unix_socket, const char *ip_version,
+                         const char *doh_url, const char *dns_servers, long happy_eyeballs_delay_ms) {
+  if (!isNullOrEmpty(interface_name)) {
+    set_required_option(easy, CURLOPT_INTERFACE, interface_name);
+  }
+
+  if (!isNullOrEmpty(unix_socket)) {
+    set_required_option(easy, CURLOPT_UNIX_SOCKET_PATH, unix_socket);
+  }
+
+  set_required_option(easy, CURLOPT_IPRESOLVE, ip_resolve_value(ip_version));
+
+  if (!isNullOrEmpty(doh_url)) {
+    set_required_option(easy, CURLOPT_DOH_URL, doh_url);
+  }
+
+  if (!isNullOrEmpty(dns_servers)) {
+    set_required_option(easy, CURLOPT_DNS_SERVERS, dns_servers);
+  }
+
+  if (happy_eyeballs_delay_ms >= 0) {
+    set_required_option(easy, CURLOPT_HAPPY_EYEBALLS_TIMEOUT_MS, happy_eyeballs_delay_ms);
   }
 }
 
@@ -1264,14 +1289,6 @@ py_object RedC::request(const char *method, std::string_view url, const py_objec
       curl_easy_setopt(easy, CURLOPT_CLOSESOCKETDATA, this);
     }
 
-    if (happy_eyeballs_delay_ >= 0) {
-      CURLcode error = curl_easy_setopt(easy, CURLOPT_HAPPY_EYEBALLS_TIMEOUT_MS, happy_eyeballs_delay_);
-
-      if (error) {
-        throw std::invalid_argument(curl_easy_strerror(error));
-      }
-    }
-
     curl_easy_setopt(easy, CURLOPT_PIPEWAIT, 1L);
     curl_easy_setopt(easy, CURLOPT_ACCEPT_ENCODING, "");
     curl_easy_setopt(easy, CURLOPT_BUFFERSIZE, buffer_size_);
@@ -1339,30 +1356,9 @@ py_object RedC::request(const char *method, std::string_view url, const py_objec
     if (no_proxy_set) {
       curl_easy_setopt(easy, CURLOPT_NOPROXY, no_proxy != nullptr ? no_proxy : "");
     }
-    if (!isNullOrEmpty(interface_name)) {
-      curl_easy_setopt(easy, CURLOPT_INTERFACE, interface_name);
-    }
-    if (!isNullOrEmpty(unix_socket)) {
-      curl_easy_setopt(easy, CURLOPT_UNIX_SOCKET_PATH, unix_socket);
-    }
 
-    if (!doh_url_.empty()) {
-      CURLcode error = curl_easy_setopt(easy, CURLOPT_DOH_URL, doh_url_.c_str());
-
-      if (error) {
-        throw std::invalid_argument(curl_easy_strerror(error));
-      }
-    }
-
-    if (!dns_servers_.empty()) {
-      CURLcode error = curl_easy_setopt(easy, CURLOPT_DNS_SERVERS, dns_servers_.c_str());
-
-      if (error) {
-        throw std::invalid_argument(curl_easy_strerror(error));
-      }
-    }
-
-    curl_easy_setopt(easy, CURLOPT_IPRESOLVE, ip_resolve_value(ip_version));
+    set_network_options(easy, interface_name, unix_socket, ip_version, doh_url_.c_str(), dns_servers_.c_str(),
+                        happy_eyeballs_delay_);
 
     if (!isNullOrEmpty(cert)) {
       set_required_option(easy, CURLOPT_CAINFO, cert);
@@ -1408,34 +1404,7 @@ py_object RedC::request(const char *method, std::string_view url, const py_objec
 
     RequestBuilder::set_cookies(easy, cookies);
 
-    if (!netrc_file_.empty() && auth.is_none()) {
-      bool explicit_authorization = false;
-
-      if (!headers.is_none()) {
-        for (auto header : headers) {
-          const string line = get_as_string(header);
-
-          if (line.compare(0, 14, "authorization:") == 0 || line == "authorization;") {
-            explicit_authorization = true;
-            break;
-          }
-        }
-      }
-
-      if (!explicit_authorization) {
-        CURLcode error = curl_easy_setopt(easy, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_OPTIONAL));
-
-        if (!error) {
-          error = curl_easy_setopt(easy, CURLOPT_NETRC_FILE, netrc_file_.c_str());
-        }
-
-        if (error) {
-          throw std::invalid_argument(curl_easy_strerror(error));
-        }
-      }
-    }
-
-    RequestBuilder::set_auth(easy, auth);
+    RequestBuilder::set_auth(easy, auth, netrc_file_.c_str(), headers);
 
     py_object future{loop_create_future_()};
 
@@ -2161,7 +2130,8 @@ size_t RedC::write_callback(char *data, size_t size, size_t nmemb, Request *clie
       curl_off_t cl = -1;
       curl_easy_getinfo(clientp->easy_handle, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
       if (cl > 0 && static_cast<size_t>(cl) <= MAX_RESPONSE_SIZE) {
-        clientp->reserve_body(static_cast<size_t>(cl), clientp->direct_ok || static_cast<size_t>(cl) >= DIRECT_BODY_MIN);
+        clientp->reserve_body(static_cast<size_t>(cl),
+                              clientp->direct_ok || static_cast<size_t>(cl) >= DIRECT_BODY_MIN);
       } else if (cl <= 0) {
         // Unknown length (chunked): start with one block and grow
         // geometrically.

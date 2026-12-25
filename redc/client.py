@@ -609,12 +609,22 @@ class Client:
             self.__redc_ext.set_happy_eyeballs_delay(happy_eyeballs_delay_ms)
 
         if netrc_file is not None:
-            path = fspath(netrc_file)
+            netrc_file = fspath(netrc_file)
 
-            if not isinstance(path, str) or not path or "\0" in path:
+            if not isinstance(netrc_file, str) or not netrc_file or "\0" in netrc_file:
                 raise ValueError("netrc_file must be a nonempty path")
 
-            self.__redc_ext.set_netrc(path)
+            self.__redc_ext.set_netrc(netrc_file)
+
+        self.__websocket_network = (
+            self.__default_interface,
+            self.__default_unix_socket,
+            ip_version,
+            doh_url or "",
+            dns_servers or "",
+            -1 if happy_eyeballs_delay_ms is None else happy_eyeballs_delay_ms,
+            netrc_file or "",
+        )
 
     async def __aenter__(self) -> Client:
         return self
@@ -2765,6 +2775,7 @@ class Client:
             tls_groups=self.__default_tls_groups or "",
             auth=self.__default_auth if auth is None else auth,
             client_cert=self.__client_cert,
+            network=self.__websocket_network,
         )
 
         if self.__websockets is None:

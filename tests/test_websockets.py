@@ -334,3 +334,118 @@ async def test_websocket_iterates_over_messages(backend):
                 messages = [message async for message in socket]
 
     assert messages == ["a", b"b"]
+
+
+@pytest.mark.parametrize(
+    "options", [{"interface": "redc-missing0"}, {"ip_version": "6"}]
+)
+async def test_websocket_inherits_interface_and_ip_version(backend, options):
+    connections = []
+
+    async def serve(reader, writer):
+        connections.append(writer)
+        writer.close()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend, **options
+        ) as client:
+            with pytest.raises(RuntimeError):
+                async with client.websocket(f"ws://localhost:{port}/", timeout=3):
+                    pytest.fail("The WebSocket must use the options of the client")
+
+    assert connections == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Requires Unix sockets")
+async def test_websocket_inherits_unix_socket(tmp_path, backend):
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            writer.write(b"\x81\x04unix")
+            await writer.drain()
+            await reader.read()
+        finally:
+            writer.close()
+
+    path = str(tmp_path / "ws.sock")
+
+    async with await asyncio.start_unix_server(serve, path):
+        async with Client(
+            backend="asyncio" if backend == "async" else backend, unix_socket=path
+        ) as client:
+            async with client.websocket("ws://localhost/", timeout=3) as socket:
+                assert await asyncio.wait_for(socket.recv(), 3) == "unix"
+
+
+async def test_websocket_inherits_dns_servers(backend):
+    queries = []
+
+    class Resolver(asyncio.DatagramProtocol):
+        def datagram_received(self, query, address):
+            queries.append(query)
+
+    udp, _ = await asyncio.get_running_loop().create_datagram_endpoint(
+        Resolver, local_addr=("127.0.0.1", 0)
+    )
+
+    try:
+        async with Client(
+            backend="asyncio" if backend == "async" else backend,
+            dns_servers=f"127.0.0.1:{udp.get_extra_info('sockname')[1]}",
+            no_proxy="*",
+        ) as client:
+            with pytest.raises(RuntimeError):
+                async with client.websocket("ws://redc-ws-dns.test/", timeout=1):
+                    pytest.fail("The resolver does not answer")
+    finally:
+        udp.close()
+
+    assert any(b"\x0bredc-ws-dns\x04test" in query for query in queries)
+
+
+async def test_websocket_inherits_doh_url(backend):
+    connected = asyncio.Event()
+
+    async def resolve(reader, writer):
+        connected.set()
+        writer.close()
+
+    async with await asyncio.start_server(resolve, "127.0.0.1", 0) as resolver:
+        port = resolver.sockets[0].getsockname()[1]
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend,
+            doh_url=f"https://127.0.0.1:{port}/dns-query",
+            no_proxy="*",
+        ) as client:
+            with pytest.raises(RuntimeError):
+                async with client.websocket("ws://redc-ws-doh.test/", timeout=3):
+                    pytest.fail("The resolver closes the connection")
+
+    assert connected.is_set()
+
+
+async def test_websocket_inherits_netrc_file(tmp_path, backend, recorder):
+    creds = tmp_path / "netrc"
+    creds.write_text("machine 127.0.0.1 login user password pass\n")
+    creds.chmod(0o600)
+    url = recorder.url.replace("http://", "ws://", 1)
+
+    async with Client(
+        backend="asyncio" if backend == "async" else backend, netrc_file=creds
+    ) as client:
+        for options in ({}, {"auth": "token"}, {"headers": {"Authorization": "own"}}):
+            with pytest.raises(RuntimeError):
+                async with client.websocket(url, timeout=3, **options):
+                    pytest.fail("The server does not upgrade")
+
+    lines = [
+        line.split(b": ", 1)[1]
+        for request in recorder.requests
+        for line in request.split(b"\r\n")
+        if line.lower().startswith(b"authorization:")
+    ]
+    assert lines == [b"Basic dXNlcjpwYXNz", b"Bearer token", b"own"]

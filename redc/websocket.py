@@ -32,6 +32,15 @@ class WebSocket:
         tls_groups: str = "",
         auth: tuple[str, ...] | str | None = None,
         client_cert: tuple[str, str, str] = ("", "", ""),
+        network: tuple[str, str, str, str, str, int, str] = (
+            "",
+            "",
+            "any",
+            "",
+            "",
+            -1,
+            "",
+        ),
     ):
         native = getattr(redc_ext, "_WebSocketHandle", None)
 
@@ -69,6 +78,7 @@ class WebSocket:
             tls_groups,
             auth,
             *client_cert,
+            *network,
         )
         self._loop = asyncio.get_running_loop()
         self._limit = min(max_message_bytes, maxsize)

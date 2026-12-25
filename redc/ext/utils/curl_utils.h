@@ -16,6 +16,10 @@ inline void set_required_option(CURL *easy, CURLoption option, T value) {
 void set_tls_options(CURL *easy, const char *version, const char *version_max, const char *groups);
 void set_client_cert(CURL *easy, const char *cert, const char *key, const char *password);
 
+// Where a connection goes and how its host is resolved. Empty options and a negative delay keep the defaults.
+void set_network_options(CURL *easy, const char *interface_name, const char *unix_socket, const char *ip_version,
+                         const char *doh_url, const char *dns_servers, long happy_eyeballs_delay_ms);
+
 struct CurlSlist {
   curl_slist *slist = nullptr;
 

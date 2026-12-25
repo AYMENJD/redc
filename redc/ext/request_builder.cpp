@@ -79,8 +79,29 @@ void RequestBuilder::set_cookies(CURL *easy, const py_object &cookies) {
   }
 }
 
-void RequestBuilder::set_auth(CURL *easy, const py_object &auth) {
+static bool has_authorization(const py_object &headers) {
+  if (headers.is_none()) {
+    return false;
+  }
+
+  for (auto header : headers) {
+    const string line = get_as_string(header);
+
+    if (line.compare(0, 14, "authorization:") == 0 || line == "authorization;") {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void RequestBuilder::set_auth(CURL *easy, const py_object &auth, const char *netrc_file, const py_object &headers) {
   if (auth.is_none()) {
+    if (!isNullOrEmpty(netrc_file) && !has_authorization(headers)) {
+      set_required_option(easy, CURLOPT_NETRC, static_cast<long>(CURL_NETRC_OPTIONAL));
+      set_required_option(easy, CURLOPT_NETRC_FILE, netrc_file);
+    }
+
     return;
   }
 

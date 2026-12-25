@@ -13,7 +13,8 @@ class RequestBuilder {
 
   static void set_cookies(CURL *easy, const py_object &cookies);
 
-  static void set_auth(CURL *easy, const py_object &auth);
+  // Without auth or an authorization header, credentials come from the netrc file if there is one.
+  static void set_auth(CURL *easy, const py_object &auth, const char *netrc_file, const py_object &headers);
 
   static void set_url(CURL *easy, std::string_view url, const py_object &params);
 
