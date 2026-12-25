@@ -2,8 +2,15 @@ name: Build and Publish Wheels
 on:
   workflow_dispatch:
   push:
+    # Runs on main only build and test. They also fill the cache, because a
+    # tag can read the caches of main but not the ones of another tag.
+    branches:
+      - main
     tags:
       - "v*"
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
 
 env:
   USING_PYTHON_VERSION: '3.14'
@@ -24,12 +31,14 @@ jobs:
       nghttp3: ${{ steps.vars.outputs.nghttp3 }}
       ngtcp2: ${{ steps.vars.outputs.ngtcp2 }}
       cares: ${{ steps.vars.outputs.cares }}
+      deps: ${{ steps.vars.outputs.deps }}
 
     steps:
       - uses: actions/checkout@v6
 
       - name: Check release tag
         id: release_tag
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         shell: bash
         run: |
           version=$(python3 -c 'import runpy; print(runpy.run_path("redc/_version.py")["__version__"])')
@@ -99,6 +108,10 @@ jobs:
           echo "cares=$cares" >> $GITHUB_OUTPUT
           echo "curl=$curlver" >> $GITHUB_OUTPUT
 
+          # This file only holds the versions above.
+          deps=$(sha256sum < "$GITHUB_OUTPUT" | cut -d ' ' -f 1)
+          echo "deps=$deps" >> $GITHUB_OUTPUT
+
       - name: Display versions
         run: |
           echo "CURL version: ${{ steps.vars.outputs.curl }}"
@@ -136,6 +149,7 @@ jobs:
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
         NGTCP2_VERSION=${{ needs.prepare.outputs.ngtcp2 }}
         CARES_VERSION=${{ needs.prepare.outputs.cares }}
+        DEPS_CACHE=/host/home/runner/deps-cache/deps.tar
 
     steps:
       - uses: actions/checkout@v6
@@ -150,6 +164,12 @@ jobs:
 
       - name: Install cibuildwheel
         run: python -m pip install --upgrade pip cibuildwheel
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/deps-cache
+          key: deps-${{ matrix.name }}-${{ needs.prepare.outputs.deps }}-${{ hashFiles('.github/workflows/build_wheels.yml', '.github/workflows/scripts/before-all-linux.sh') }}
 
       - name: Build wheels
         run: |
@@ -203,7 +223,15 @@ jobs:
         shell: bash
         run: python -m pip install --upgrade pip cibuildwheel meson ninja
 
+      - name: Cache dependencies
+        id: deps
+        uses: actions/cache@v6
+        with:
+          path: C:/deps
+          key: deps-windows-${{ needs.prepare.outputs.deps }}-${{ hashFiles('.github/workflows/build_wheels.yml', '.github/workflows/scripts/before-all-windows.sh') }}
+
       - name: Install NASM
+        if: steps.deps.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           choco install nasm --yes --no-progress
@@ -250,6 +278,7 @@ jobs:
         NGHTTP3_VERSION=${{ needs.prepare.outputs.nghttp3 }}
         NGTCP2_VERSION=${{ needs.prepare.outputs.ngtcp2 }}
         CARES_VERSION=${{ needs.prepare.outputs.cares }}
+        DEPS_CACHE=$HOME/deps-cache/deps.tar
 
     steps:
       - uses: actions/checkout@v6
@@ -264,6 +293,12 @@ jobs:
 
       - name: Install cibuildwheel
         run: python -m pip install --upgrade pip cibuildwheel
+
+      - name: Cache dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/deps-cache
+          key: deps-macos-${{ needs.prepare.outputs.deps }}-${{ hashFiles('.github/workflows/build_wheels.yml', '.github/workflows/scripts/before-all-macos.sh') }}
 
       - name: Build wheels
         run: |
@@ -285,6 +320,7 @@ jobs:
 
   publish:
     needs: [prepare, build-linux, build-windows, build-macos]
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment:
       name: pypi

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# CI keeps C:/deps between runs.
+if [ -f /c/deps/bin/curl.exe ]; then
+    exit 0
+fi
+
 export PATH="/c/deps/bin:$PATH"
 export CMAKE_PREFIX_PATH="C:\deps"
 export CMAKE_INSTALL_PREFIX="C:\deps"

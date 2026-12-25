@@ -4,6 +4,15 @@ set -euo pipefail
 JOBS=$(( $(nproc) - 1 ))
 [ "$JOBS" -lt 1 ] && JOBS=1
 
+# CI keeps the installed libraries in this archive between runs.
+if [ -f "${DEPS_CACHE:-}" ]; then
+  tar -xf "$DEPS_CACHE" -C /
+  ldconfig
+  exit 0
+fi
+
+STARTED=$(mktemp)
+
 # deps
 yum install wget gcc make perl-IPC-Cmd perl-Time-Piece gettext gettext-devel -y
 
@@ -243,3 +252,9 @@ ldconfig
 /usr/local/bin/curl --version | grep -F '.zlib-ng'
 cd ..
 rm -rf curl "$ZLIB_NG_PREFIX"
+
+if [ -n "${DEPS_CACHE:-}" ]; then
+  mkdir -p "$(dirname "$DEPS_CACHE")"
+  find /usr/local -path /usr/local/go -prune -o ! -type d -cnewer "$STARTED" -print0 |
+    tar -cf "$DEPS_CACHE" --null -T -
+fi
