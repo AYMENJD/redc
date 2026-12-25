@@ -37,7 +37,7 @@ Create the client inside a running event loop, such as in an `async def`. It bel
 
 The connection limits are 1024 total, 64 per host, and 2048 idle. If many HTTP/1.1 requests to one host spend time in `response.queue_time`, benchmark a higher `max_host_connections` for that workload. A higher limit lets the client open more sockets. The easy handle pool starts with 16 handles and retains up to 512.
 
-`read_buffer_size` is the receive buffer size requested from libcurl. The default is 16 KiB and the value must be greater than 1024. Benchmark a larger buffer if you frequently download large bodies. Libcurl 8.7 and later share one transfer buffer across the connections in a client.
+`read_buffer_size` is the receive buffer size requested from libcurl. The default is 256 KiB, which suits large downloads, and the value must be greater than 1024. Libcurl 8.7 and later share one transfer buffer across the connections in a client, so the size does not grow with the number of connections.
 
 ## Per request
 

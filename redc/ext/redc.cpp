@@ -809,68 +809,44 @@ void RedC::process_completed_transfers() {
 
 Result RedC::create_result(CURL *easy, CURLcode curl_code, std::unique_ptr<Request> req) {
   long response_code = -1, http_version = 0, redirect_count = 0;
-  long primary_port = 0, local_port = 0;
   char *url = nullptr;
-  char *primary_ip = nullptr;
-  char *local_ip = nullptr;
-
-  curl_off_t dns_time = 0, connect_time = 0, tls_time = 0, starttransfer_time = 0, redirect_time = 0, download_size = 0,
-             download_speed = 0, upload_size = 0, upload_speed = 0, elapsed = 0;
+  TransferDetails details;
 
   if (curl_code == CURLE_OK) {
+    char *primary_ip = nullptr;
+    char *local_ip = nullptr;
+
     curl_easy_getinfo(easy, CURLINFO_RESPONSE_CODE, &response_code);
     curl_easy_getinfo(easy, CURLINFO_EFFECTIVE_URL, &url);
     curl_easy_getinfo(easy, CURLINFO_HTTP_VERSION, &http_version);
-    curl_easy_getinfo(easy, CURLINFO_PRIMARY_IP, &primary_ip);
-    curl_easy_getinfo(easy, CURLINFO_PRIMARY_PORT, &primary_port);
-    curl_easy_getinfo(easy, CURLINFO_LOCAL_IP, &local_ip);
-    curl_easy_getinfo(easy, CURLINFO_LOCAL_PORT, &local_port);
     curl_easy_getinfo(easy, CURLINFO_REDIRECT_COUNT, &redirect_count);
 
-    curl_easy_getinfo(easy, CURLINFO_NAMELOOKUP_TIME_T, &dns_time);
-    curl_easy_getinfo(easy, CURLINFO_CONNECT_TIME_T, &connect_time);
-    curl_easy_getinfo(easy, CURLINFO_APPCONNECT_TIME_T, &tls_time);
-    curl_easy_getinfo(easy, CURLINFO_STARTTRANSFER_TIME_T, &starttransfer_time);
-    curl_easy_getinfo(easy, CURLINFO_REDIRECT_TIME_T, &redirect_time);
-    curl_easy_getinfo(easy, CURLINFO_SIZE_DOWNLOAD_T, &download_size);
-    curl_easy_getinfo(easy, CURLINFO_SPEED_DOWNLOAD_T, &download_speed);
-    curl_easy_getinfo(easy, CURLINFO_SIZE_UPLOAD_T, &upload_size);
-    curl_easy_getinfo(easy, CURLINFO_SPEED_UPLOAD_T, &upload_speed);
-    curl_easy_getinfo(easy, CURLINFO_TOTAL_TIME_T, &elapsed);
+    curl_easy_getinfo(easy, CURLINFO_PRIMARY_IP, &primary_ip);
+    curl_easy_getinfo(easy, CURLINFO_PRIMARY_PORT, &details.primary_port);
+    curl_easy_getinfo(easy, CURLINFO_LOCAL_IP, &local_ip);
+    curl_easy_getinfo(easy, CURLINFO_LOCAL_PORT, &details.local_port);
+    details.primary_ip = primary_ip ? primary_ip : "";
+    details.local_ip = local_ip ? local_ip : "";
+
+    curl_easy_getinfo(easy, CURLINFO_NAMELOOKUP_TIME_T, &details.dns_time);
+    curl_easy_getinfo(easy, CURLINFO_CONNECT_TIME_T, &details.connect_time);
+    curl_easy_getinfo(easy, CURLINFO_APPCONNECT_TIME_T, &details.tls_time);
+    curl_easy_getinfo(easy, CURLINFO_STARTTRANSFER_TIME_T, &details.starttransfer_time);
+    curl_easy_getinfo(easy, CURLINFO_REDIRECT_TIME_T, &details.redirect_time);
+    curl_easy_getinfo(easy, CURLINFO_SIZE_DOWNLOAD_T, &details.download_size);
+    curl_easy_getinfo(easy, CURLINFO_SPEED_DOWNLOAD_T, &details.download_speed);
+    curl_easy_getinfo(easy, CURLINFO_SIZE_UPLOAD_T, &details.upload_size);
+    curl_easy_getinfo(easy, CURLINFO_SPEED_UPLOAD_T, &details.upload_speed);
+    curl_easy_getinfo(easy, CURLINFO_TOTAL_TIME_T, &details.elapsed);
   }
 
-  long new_connections = 0;
-  curl_off_t connection_id = -1, queue_time = 0;
-
-  curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &new_connections);
-  curl_easy_getinfo(easy, CURLINFO_CONN_ID, &connection_id);
-  curl_easy_getinfo(easy, CURLINFO_QUEUE_TIME_T, &queue_time);
+  curl_easy_getinfo(easy, CURLINFO_NUM_CONNECTS, &details.new_connections);
+  curl_easy_getinfo(easy, CURLINFO_CONN_ID, &details.connection_id);
+  curl_easy_getinfo(easy, CURLINFO_QUEUE_TIME_T, &details.queue_time);
 
   return Result{
-      std::move(req),
-      curl_code,
-      response_code,
-      string(url ? url : ""),
-      http_version,
-      string(primary_ip ? primary_ip : ""),
-      primary_port,
-      string(local_ip ? local_ip : ""),
-      local_port,
-      redirect_count,
-      dns_time,
-      connect_time,
-      tls_time,
-      starttransfer_time,
-      redirect_time,
-      download_size,
-      download_speed,
-      upload_size,
-      upload_speed,
-      elapsed,
-      new_connections,
-      connection_id,
-      queue_time,
-      {},
+      std::move(req), curl_code, response_code, string(url ? url : ""), http_version, redirect_count,
+      std::move(details), {},
   };
 }
 
@@ -1115,7 +1091,30 @@ static py_object build_headers(nb::handle headers_cls, const char *data, size_t 
   return headers;
 }
 
-static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
+py_dict TransferDetails::attributes() const {
+  py_dict d;
+  d["primary_ip"] = primary_ip;
+  d["primary_port"] = primary_port;
+  d["local_ip"] = local_ip;
+  d["local_port"] = local_port;
+  d["new_connections"] = new_connections;
+  d["connection_id"] = connection_id;
+  d["queue_time_us"] = queue_time;
+  d["dns_time_us"] = dns_time;
+  d["connect_time_us"] = connect_time;
+  d["tls_time_us"] = tls_time >= connect_time && tls_time ? tls_time - connect_time : 0;
+  d["first_byte_time_us"] = starttransfer_time;
+  d["redirect_time_us"] = redirect_time;
+  d["download_size"] = download_size;
+  d["download_speed"] = download_speed;
+  d["upload_size"] = upload_size;
+  d["upload_speed"] = upload_speed;
+  d["elapsed_us"] = elapsed;
+  return d;
+}
+
+// Positional arguments of redc.Response.
+static py_tuple make_result_tuple(Result &r, nb::handle headers_cls) {
   const bool success = (r.curl_code == CURLE_OK);
 
   const int status_code = success ? r.response_code : -1;
@@ -1142,13 +1141,10 @@ static py_tuple make_result_tuple(const Result &r, nb::handle headers_cls) {
                            status_code_from_headers);
   }
 
-  return nb::make_tuple(status_code, headers, body, r.url, get_http_version_from_bit(r.http_version),
-                        r.primary_ip, r.primary_port, r.local_ip, r.local_port, r.redirect_count, r.dns_time,
-                        r.connect_time, r.tls_time, r.starttransfer_time, r.redirect_time, r.download_size,
-                        r.download_speed, r.upload_size, r.upload_speed, r.elapsed, static_cast<int>(r.curl_code),
-                        curl_error, verbose_out, parsed, status_http_version, status_code_from_headers,
-                        py_bytes(r.request->trailers.data(), r.request->trailers.size()),
-                        r.new_connections, r.connection_id, r.queue_time);
+  return nb::make_tuple(status_code, headers, body, r.url, get_http_version_from_bit(r.http_version), r.redirect_count,
+                        static_cast<int>(r.curl_code), curl_error, verbose_out, parsed, status_http_version,
+                        status_code_from_headers,
+                        py_bytes(r.request->trailers.data(), r.request->trailers.size()), std::move(r.details));
 }
 
 static void set_future_exception(Request &request, nb::handle exc) {
@@ -2165,7 +2161,7 @@ size_t RedC::write_callback(char *data, size_t size, size_t nmemb, Request *clie
       curl_off_t cl = -1;
       curl_easy_getinfo(clientp->easy_handle, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &cl);
       if (cl > 0 && static_cast<size_t>(cl) <= MAX_RESPONSE_SIZE) {
-        clientp->reserve_body(static_cast<size_t>(cl), clientp->direct_ok);
+        clientp->reserve_body(static_cast<size_t>(cl), clientp->direct_ok || static_cast<size_t>(cl) >= DIRECT_BODY_MIN);
       } else if (cl <= 0) {
         // Unknown length (chunked): start with one block and grow
         // geometrically.
@@ -2365,6 +2361,8 @@ NB_MODULE(redc_ext, m) {
   m.attr("_READFUNC_PAUSE") = CURL_READFUNC_PAUSE;
   bind_websocket(m);
   m.def("_charset_fast", &charset_fast, arg("content_type"));
+
+  nb::class_<TransferDetails>(m, "_TransferDetails").def("attributes", &TransferDetails::attributes);
 
   nb::class_<RedC>(m, "RedC", nb::type_slots(slots))
       .def(nb::init<const long &, const bool &, const long &, const long &, const long &, const long &, const long &,

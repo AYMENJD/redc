@@ -1,4 +1,6 @@
 import asyncio
+import inspect
+import sys
 import weakref
 
 import pytest
@@ -129,3 +131,11 @@ async def test_invalid_request_options_raise(client_with_no_base):
 
     with pytest.raises(ValueError, match="http_version"):
         await client_with_no_base.get("http://127.0.0.1", http_version="9")
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="needs markcoroutinefunction")
+@pytest.mark.parametrize(
+    "method", ["get", "head", "post", "put", "patch", "delete", "options", "request"]
+)
+def test_methods_are_coroutine_functions(method):
+    assert inspect.iscoroutinefunction(getattr(Client, method))

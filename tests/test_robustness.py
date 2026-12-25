@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from redc import Client, Response, StreamCallback
+from redc import Client, StreamCallback
 from redc.utils import Headers
 
 LIMIT = 16 * 1024 * 1024
@@ -131,30 +131,6 @@ async def test_cookies_and_links_without_http_response(raw_client):
     assert r.status_code == -1
     assert r.cookies == {}
     assert r.links is None
-
-
-async def test_response_from_raw_header_bytes_with_trailers():
-    """Older extensions hand the whole header block over: trailers follow the final response."""
-    fields = [None] * 23
-    fields[0] = 200
-    fields[1] = (
-        CHUNKED_WITH_TRAILER.split(b"\r\n\r\n", 1)[0]
-        + b"\r\n\r\nX-Checksum: deadbeef\r\n"
-    )
-    fields[2] = b'{"a":1}'
-    fields[3] = "http://example.com/"
-    fields[4] = "1.1"
-    fields[9] = 0
-    fields[19] = 1
-    fields[20] = 0
-    fields[21] = ""
-    fields[22] = b""
-
-    r = Response(*fields)
-
-    assert r.headers["content-type"] == "application/json"
-    assert r.headers["trailer"] == "X-Checksum"
-    assert r.trailers == {"x-checksum": "deadbeef"}
 
 
 # ------------------------------------------------------- callback exceptions

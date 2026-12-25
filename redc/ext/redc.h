@@ -43,6 +43,7 @@ using string = std::string;
 
 constexpr size_t MAX_RESPONSE_SIZE = 16 * 1024 * 1024;  // 16MB, max response size for non streamed responses
 constexpr size_t UNKNOWN_BODY_INITIAL = 32 * 1024;      // first block when no Content-Length
+constexpr size_t DIRECT_BODY_MIN = 64 * 1024;           // threaded backend: worth taking the GIL to skip a copy
 
 constexpr long MAX_POLL_MS = 3600 * 1000;  // worker poll ceiling (idle)
 
@@ -98,13 +99,14 @@ struct Request {
 
   string post_data_buffer;
 
-  std::vector<char> response;  // accumulation buffer (threaded backend / unknown length)
+  std::vector<char> response;  // accumulation buffer (threaded backend: small or unknown length)
 
   std::vector<char> trailers;  // trailers arrive after the body, not with the headers
   bool saw_header_end{false};  // blank line that ends a response's headers was seen
 
-  // Direct path (asyncio backend, GIL held): libcurl's data is written straight
-  // into the final PyBytes object -> one allocation, one copy per response.
+  // Direct path: libcurl's data is written straight into the final PyBytes object
+  // -> one allocation, one copy per response. The threaded backend takes the GIL
+  // only to allocate it, so it does this for large bodies alone.
   py_object body_obj;
   size_t body_len{0};
   size_t body_cap{0};
@@ -122,6 +124,10 @@ struct Request {
         size_t cap = body_cap ? body_cap : 4096;
         while (cap < body_len + n) {
           cap *= 2;
+        }
+        acq_gil gil;
+        if (!gil.is_valid()) {
+          return false;
         }
         PyObject *o = body_obj.release().ptr();
         int rc = _PyBytes_Resize(&o, static_cast<Py_ssize_t>(cap));
@@ -145,6 +151,10 @@ struct Request {
   // Size the destination from Content-Length (a hint: decoded bodies may exceed it).
   void reserve_body(size_t n, bool direct) {
     if (direct) {
+      acq_gil gil;
+      if (!gil.is_valid()) {
+        return;  // interpreter shutdown, the body is not going to be read
+      }
       PyObject *o = PyBytes_FromStringAndSize(nullptr, static_cast<Py_ssize_t>(n));
       if (!o) {
         nb::detail::raise_python_error();
@@ -186,6 +196,32 @@ struct WorkerCommand {
   bool resume{false};
 };
 
+// Details most callers never read. The response asks for them on first use, which
+// saves building a Python object for each one on every request.
+struct TransferDetails {
+  string primary_ip;
+  long primary_port{0};
+  string local_ip;
+  long local_port{0};
+
+  curl_off_t dns_time{0};
+  curl_off_t connect_time{0};
+  curl_off_t tls_time{0};
+  curl_off_t starttransfer_time{0};
+  curl_off_t redirect_time{0};
+  curl_off_t download_size{0};
+  curl_off_t download_speed{0};
+  curl_off_t upload_size{0};
+  curl_off_t upload_speed{0};
+  curl_off_t elapsed{0};
+  long new_connections{0};
+  curl_off_t connection_id{-1};
+  curl_off_t queue_time{0};
+
+  // Keyed by the attribute names of redc.Response.
+  py_dict attributes() const;
+};
+
 struct Result {
   std::unique_ptr<Request> request;
   CURLcode curl_code;
@@ -193,25 +229,8 @@ struct Result {
   long response_code;
   string url;
   long http_version;
-  string primary_ip;
-  long primary_port;
-  string local_ip;
-  long local_port;
   long redirect_count;
-
-  curl_off_t dns_time;
-  curl_off_t connect_time;
-  curl_off_t tls_time;
-  curl_off_t starttransfer_time;
-  curl_off_t redirect_time;
-  curl_off_t download_size;
-  curl_off_t download_speed;
-  curl_off_t upload_size;
-  curl_off_t upload_speed;
-  curl_off_t elapsed;
-  long new_connections;
-  curl_off_t connection_id;
-  curl_off_t queue_time;
+  TransferDetails details;
   // Cancellation hands Python references back to the loop for destruction.
   py_object cancelled_future{};
 };

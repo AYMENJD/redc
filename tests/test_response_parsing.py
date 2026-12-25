@@ -1,6 +1,8 @@
 import asyncio
+import copy
 import gzip
 import hashlib
+import pickle
 import time
 from pathlib import Path
 
@@ -247,34 +249,67 @@ async def test_history_of_redirects(client):
     assert all(h.headers is not r.headers for h in r.history)
 
 
-async def test_response_from_raw_header_bytes():
-    """`Response` still parses a raw header block (the pre-parsed fast path is optional)."""
-    fields = [None] * 23  # the 23-element result tuple of redc_ext.request()
-    fields[0] = 200  # status_code
-    fields[1] = (
-        b"HTTP/1.1 200 OK\r\nX-A: 1\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\n\r\n"
-    )
-    fields[2] = b"body"  # response
-    fields[3] = "http://example.com/"  # url
-    fields[4] = "1.1"  # http_version
-    fields[5] = "127.0.0.1"  # primary_ip
-    fields[6] = 80  # primary_port
-    fields[7] = "127.0.0.1"  # local_ip
-    fields[8] = 40000  # local_port
-    fields[9] = 0  # redirect_count
-    fields[19] = 10  # elapsed
-    fields[20] = 0  # curl_code
-    fields[21] = ""  # curl_error_message
-    fields[22] = b""  # verbose_output
+async def test_transfer_details_are_built_on_first_use(client):
+    r = await client.get("/get")
 
-    r = Response(*fields)
+    assert "primary_ip" not in vars(r)
+    assert "primary_ip" in dir(r)
+    assert r.primary_ip == "127.0.0.1"
+    assert r.elapsed_us > 0
+    assert set(Response.__annotations__) <= set(vars(r))
 
-    assert r.content == b"body"
-    assert r.headers["x-a"] == "1"
-    assert r.headers["set-cookie"] == ["a=1", "b=2"]
-    assert r.history[0].status_code == 200
-    assert r.history[0].http_version == "1.1"
-    assert r.elapsed == pytest.approx(10 / 1_000_000)
+    with pytest.raises(AttributeError, match="no attribute 'missing'"):
+        getattr(r, "missing")  # noqa: B009
+
+
+async def test_transfer_details_keep_assigned_values(client):
+    r = await client.get("/get")
+    r.elapsed_us = 5
+
+    assert r.primary_ip == "127.0.0.1"
+    assert r.elapsed_us == 5
+
+
+@pytest.mark.parametrize(
+    "clone", [copy.copy, copy.deepcopy, lambda r: pickle.loads(pickle.dumps(r))]
+)
+async def test_response_can_be_copied(client, clone):
+    r = await client.get("/redirect/1")
+    copied = clone(r)
+
+    assert copied.content == r.content
+    assert copied.headers == r.headers
+    assert copied.elapsed_us == r.elapsed_us
+    assert copied.primary_ip == r.primary_ip
+    assert [h.status_code for h in copied.history] == [302]
+
+
+@pytest.mark.parametrize("compressed", [False, True])
+async def test_large_body(raw_client, compressed):
+    """Large bodies are written straight into bytes; a decoded one outgrows its Content-Length."""
+    body = b"".join(b"%d," % i for i in range(300_000))
+    payload = gzip.compress(body) if compressed else body
+    lines = [f"Content-Length: {len(payload)}"]
+
+    if compressed:
+        assert 65536 < len(payload) < len(body)
+        lines.append("Content-Encoding: gzip")
+
+    async for url in serve(raw("HTTP/1.1 200 OK", lines, payload)):
+        r = await raw_client.get(url)
+
+        assert r.status_code == 200
+        assert r.content == body
+
+
+async def test_large_body_cut_short(raw_client):
+    payload = raw("HTTP/1.1 200 OK", ["Content-Length: 1000000"], b"x" * 500_000)
+
+    async for url in serve(payload):
+        r = await raw_client.get(url)
+
+        assert r.status_code == -1
+        assert r.curl_code == 18
 
 
 async def test_transfer_without_network_completes_promptly(raw_client):

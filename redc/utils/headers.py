@@ -141,20 +141,6 @@ class Headers(dict):
             self[key] = value
 
     @staticmethod
-    def split_trailers(raw_headers: bytes) -> tuple[bytes, bytes]:
-        """Split a raw header block into (final response headers, trailers received after its body)"""
-        blocks = raw_headers.split(b"\r\n\r\n")
-        final = 0
-        for i, block in enumerate(blocks):
-            if block.startswith(b"HTTP/"):
-                final = i
-
-        if any(block.strip() for block in blocks[final + 1 :]):
-            return blocks[final] + b"\r\n\r\n", b"\r\n".join(blocks[final + 1 :])
-
-        return raw_headers, b""
-
-    @staticmethod
     def parse_trailers(raw_trailers: bytes) -> Headers:
         """Parse trailer lines (``name: value``) the same way response headers are parsed"""
         headers = Headers()

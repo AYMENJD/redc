@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator
+import sys
+from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from os import PathLike, fspath
 from types import TracebackType
@@ -21,6 +22,14 @@ from .streaming import StreamResponse, _StreamTransfer
 from .upload import AsyncBody, _SizedUploadTransfer, _UploadTransfer
 from .utils import Headers, json_dumps, parse_base_url
 from .websocket import WebSocket
+
+if sys.version_info >= (3, 12):
+    from inspect import markcoroutinefunction
+else:
+
+    def markcoroutinefunction(func):
+        return func
+
 
 _SSL_VERSIONS = ("default", "1.0", "1.1", "1.2", "1.3")
 _SSL_RANK = {"1.0": 1, "1.1": 2, "1.2": 3, "1.3": 4}
@@ -199,7 +208,7 @@ class Client:
     def __init__(
         self,
         base_url: str | None = None,
-        read_buffer_size: int = 16384,
+        read_buffer_size: int = 262144,
         headers: dict[str, str | None] | None = None,
         persist_cookies: bool = False,
         http_version: Literal["auto", "1", "1.1", "2", "3", "2-prior-knowledge"] = "3",
@@ -262,7 +271,7 @@ class Client:
 
             read_buffer_size (``int``, *optional*):
                 The read buffer size for libcurl. Must be greater than ``1024`` bytes.
-                Default is ``16384`` (16KB)
+                Default is ``262144`` (256KB)
 
             headers (``dict``, *optional*):
                 Headers to include in every request. Default is ``None``
@@ -1285,7 +1294,10 @@ class Client:
 
         return Response(*result, raise_for_status=self.raise_for_status)
 
-    async def get(
+    # The methods below return the coroutine of request() itself, which saves a
+    # second one for every request.
+    @markcoroutinefunction
+    def get(
         self,
         url: str,
         params: (
@@ -1322,7 +1334,7 @@ class Client:
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a GET request
 
@@ -1422,7 +1434,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="GET",
             url=url,
             params=params,
@@ -1448,7 +1460,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def head(
+    @markcoroutinefunction
+    def head(
         self,
         url: str,
         params: (
@@ -1483,7 +1496,7 @@ class Client:
         cert: str | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a HEAD request
 
@@ -1577,7 +1590,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="HEAD",
             url=url,
             params=params,
@@ -1601,7 +1614,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def post(
+    @markcoroutinefunction
+    def post(
         self,
         url: str,
         params: (
@@ -1686,7 +1700,7 @@ class Client:
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a POST request
 
@@ -1816,7 +1830,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="POST",
             url=url,
             params=params,
@@ -1845,7 +1859,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def put(
+    @markcoroutinefunction
+    def put(
         self,
         url: str,
         params: (
@@ -1930,7 +1945,7 @@ class Client:
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a PUT request
 
@@ -2060,7 +2075,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="PUT",
             url=url,
             params=params,
@@ -2089,7 +2104,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def patch(
+    @markcoroutinefunction
+    def patch(
         self,
         url: str,
         params: (
@@ -2174,7 +2190,7 @@ class Client:
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a PATCH request
 
@@ -2304,7 +2320,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="PATCH",
             url=url,
             params=params,
@@ -2333,7 +2349,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def delete(
+    @markcoroutinefunction
+    def delete(
         self,
         url: str,
         params: (
@@ -2370,7 +2387,7 @@ class Client:
         progress_callback: ProgressCallback | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make a DELETE request
 
@@ -2470,7 +2487,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="DELETE",
             url=url,
             params=params,
@@ -2496,7 +2513,8 @@ class Client:
             keep_alive=keep_alive,
         )
 
-    async def options(
+    @markcoroutinefunction
+    def options(
         self,
         url: str,
         params: (
@@ -2531,7 +2549,7 @@ class Client:
         cert: str | None = None,
         verbose: bool = False,
         keep_alive: bool | None = None,
-    ) -> Response:
+    ) -> Coroutine[Any, Any, Response]:
         """
         Make an OPTIONS request
 
@@ -2625,7 +2643,7 @@ class Client:
             :class:`redc.Response`
         """
 
-        return await self.request(
+        return self.request(
             method="OPTIONS",
             url=url,
             params=params,

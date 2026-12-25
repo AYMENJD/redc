@@ -6,7 +6,7 @@ from typing import Any
 
 from .codes import HTTPStatus
 from .exceptions import HTTPError, exception_from_code
-from .redc_ext import _charset_fast
+from .redc_ext import _charset_fast, _TransferDetails
 from .utils import Headers, History, json_loads, parse_link_header
 
 
@@ -24,32 +24,60 @@ def _declared_charset(content_type: str) -> str | None:
 
 
 class Response:
-    status_code: int
-    headers: Headers | None
-    history: list[History] | None
-    url: str
-    http_version: str
     primary_ip: str
+    """IP address of the host this request connected to"""
+
     primary_port: int
+    """Port of the host this request connected to"""
+
     local_ip: str
+    """Local IP address used for this connection"""
+
     local_port: int
-    redirect_count: int
-    dns_time_us: int
-    connect_time_us: int
-    tls_time_us: int
-    first_byte_time_us: int
-    redirect_time_us: int
-    download_size: int
-    download_speed: int
-    upload_size: int
-    upload_speed: int
-    elapsed_us: int
-    curl_code: int
-    curl_error_message: str
+    """Local port used for this connection"""
 
     new_connections: int
+    """Number of successful new connections made during the transfer"""
+
     connection_id: int
+    """Final connection ID within the client, or -1 when unavailable"""
+
     queue_time_us: int
+    """Time spent queued for a connection, in microseconds"""
+
+    dns_time_us: int
+    """DNS lookup time in microseconds"""
+
+    connect_time_us: int
+    """TCP connect time in microseconds"""
+
+    tls_time_us: int
+    """TLS handshake time in microseconds"""
+
+    first_byte_time_us: int
+    """Time until the first response byte, in microseconds, from the start of the transfer"""
+
+    redirect_time_us: int
+    """Time spent following redirects before the final transfer, in microseconds"""
+
+    download_size: int
+    """Total number of bytes downloaded"""
+
+    download_speed: int
+    """Average download speed in bytes per second"""
+
+    upload_size: int
+    """Total number of bytes uploaded"""
+
+    upload_speed: int
+    """Average upload speed in bytes per second"""
+
+    elapsed_us: int
+    """Elapsed time in microseconds"""
+
+    __details = None
+    __history = None
+    __trailers = None
 
     def __init__(
         self,
@@ -58,21 +86,7 @@ class Response:
         response: bytes,
         url: str,
         http_version: str,
-        primary_ip: str,
-        primary_port: int,
-        local_ip: str,
-        local_port: int,
         redirect_count: int,
-        dns_time: int,
-        connect_time: int,
-        tls_time: int,
-        first_byte_time: int,
-        redirect_time: int,
-        download_size: int,
-        download_speed: int,
-        upload_size: int,
-        upload_speed: int,
-        elapsed: int,
         curl_code: int,
         curl_error_message: str,
         verbose_output: bytes,
@@ -80,115 +94,65 @@ class Response:
         status_http_version: str = "",
         status_code_from_headers: int = 0,
         trailer_bytes: bytes = b"",
-        new_connections: int = 0,
-        connection_id: int = -1,
-        queue_time: int = 0,
+        details: _TransferDetails | None = None,
         raise_for_status: bool = False,
     ):
         """Represents an HTTP response of RedC"""
 
-        self.status_code = status_code
+        self.status_code: int = status_code
         """HTTP response status code; If the value is ``-1``, it indicates a cURL error occurred"""
 
-        self.__history = None
-        self.__raw_headers = b""
-        self.__trailers = None
-        self.__trailer_bytes = b""
-        self.__hist_http_version = ""
-        self.__hist_status_code = 0
+        self.headers: Headers | None = parsed_headers
+        """HTTP response headers"""
 
-        if parsed_headers is not None:
-            # Fast path: the extension already parsed the final header block.
-            self.headers = parsed_headers
-            """HTTP response headers"""
-            self.__raw_headers = headers
-            self.__hist_http_version = status_http_version
-            self.__hist_status_code = status_code_from_headers
-            self.__trailer_bytes = trailer_bytes
-        else:
-            self.headers = None
-            """HTTP response headers"""
-
-            self.__trailer_bytes = b""
-            if headers:
-                if redirect_count > 0:
-                    self.history = Headers.parse_history(headers)
-                    self.headers = self.history.pop(-1).headers
-                else:
-                    # raw block of an older extension: trailers may follow the headers
-                    block, self.__trailer_bytes = Headers.split_trailers(headers)
-                    last = Headers.parse_last_header(block)
-                    self.headers = last.headers
-                    self.history = [last]
-
-        self.__response = response
-
-        self.url = url
+        self.url: str = url
         """Final effective URL used for the request"""
 
-        self.http_version = http_version
+        self.http_version: str = http_version
         """Used HTTP version"""
 
-        self.primary_ip = primary_ip
-        """IP address of the host this request connected to"""
-        self.primary_port = primary_port
-        """Port of the host this request connected to"""
-        self.local_ip = local_ip
-        """Local IP address used for this connection"""
-        self.local_port = local_port
-        """Local port used for this connection"""
-
-        self.new_connections = new_connections
-        """Number of successful new connections made during the transfer"""
-        self.connection_id = connection_id
-        """Final connection ID within the client, or -1 when unavailable"""
-        self.queue_time_us = queue_time
-        """Time spent queued for a connection, in microseconds"""
-
-        self.redirect_count = redirect_count
+        self.redirect_count: int = redirect_count
         """Number of redirects followed"""
 
-        self.dns_time_us = dns_time
-        """DNS lookup time in microseconds"""
-
-        self.connect_time_us = connect_time
-        """TCP connect time in microseconds"""
-
-        self.tls_time_us = (
-            tls_time - connect_time if tls_time and tls_time >= connect_time else 0
-        )
-        """TLS handshake time in microseconds"""
-
-        self.first_byte_time_us = first_byte_time
-        """Time until the first response byte, in microseconds, from the start of the transfer"""
-
-        self.redirect_time_us = redirect_time
-        """Time spent following redirects before the final transfer, in microseconds"""
-
-        self.download_size = download_size
-        """Total number of bytes downloaded"""
-
-        self.download_speed = download_speed
-        """Average download speed in bytes per second"""
-
-        self.upload_size = upload_size
-        """Total number of bytes uploaded"""
-
-        self.upload_speed = upload_speed
-        """Average upload speed in bytes per second"""
-
-        self.elapsed_us = elapsed
-        """Elapsed time in microseconds"""
-
-        self.curl_code = curl_code
+        self.curl_code: int = curl_code
         """CURL return code"""
-        self.curl_error_message = curl_error_message
+
+        self.curl_error_message: str = curl_error_message
         """CURL error message"""
 
+        self.__response = response
+        self.__raw_headers = headers
+        self.__trailer_bytes = trailer_bytes
+        self.__hist_http_version = status_http_version
+        self.__hist_status_code = status_code_from_headers
         self.__verbose = verbose_output
+        self.__details = details
 
         if raise_for_status:
             self.raise_for_status()
+
+    def __getattr__(self, name: str) -> Any:
+        # Only runs for a missing attribute: the first use of a transfer detail stores all of them.
+        details = self.__details.attributes() if self.__details else {}
+
+        if name not in details:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute {name!r}"
+            )
+
+        for key, value in details.items():
+            self.__dict__.setdefault(key, value)
+
+        return self.__dict__[name]
+
+    def __getstate__(self) -> dict[str, Any]:
+        # The native details cannot be pickled, so store their values.
+        details = self.__details.attributes() if self.__details else {}
+
+        return {**details, **self.__dict__, "_Response__details": None}
+
+    def __dir__(self) -> list[str]:
+        return [*super().__dir__(), *Response.__annotations__]
 
     @property
     def queue_time(self) -> float:
