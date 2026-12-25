@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
+from .streaming import LINES_PER_TURN
 from .utils import json_loads
 
 _END_OF_LINE = re.compile(rb"\r\n|[\r\n]")
@@ -45,6 +46,7 @@ async def _event_lines(
 ) -> AsyncIterator[bytes]:
     pending = bytearray()
     skip_lf = False
+    count = 0
 
     while True:
         try:
@@ -68,6 +70,11 @@ async def _event_lines(
             yield bytes(pending)
             pending.clear()
             start = match.end()
+            count += 1
+
+            if count == LINES_PER_TURN:
+                count = 0
+                await asyncio.sleep(0)
 
         if len(pending) + len(chunk) - start > max_line_bytes:
             raise ValueError("SSE line exceeds max_event_bytes")

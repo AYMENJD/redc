@@ -1,7 +1,10 @@
 import asyncio
+import gzip
+import time
 
 import pytest
 
+from redc import Client
 from redc.exceptions import HTTPError
 
 
@@ -85,3 +88,53 @@ async def test_iter_lines_across_chunks(http1_client, recorder):
     async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
         url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
         assert await _lines(http1_client, url) == ["one", "two", "é"]
+
+
+@pytest.mark.parametrize("mode", ["lines", "sse"])
+async def test_other_tasks_run_during_a_flood_of_lines(backend, mode):
+    body = gzip.compress(b"\n" * 5_000_000)
+    longest = 0.0
+
+    async def serve(reader, writer):
+        await reader.readuntil(b"\r\n\r\n")
+        writer.write(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+            b"Content-Encoding: gzip\r\nConnection: close\r\n\r\n" + body
+        )
+        await writer.drain()
+        writer.close()
+
+    async def measure():
+        nonlocal longest
+        last = time.perf_counter()
+
+        while True:
+            await asyncio.sleep(0)
+            now = time.perf_counter()
+            longest = max(longest, now - last)
+            last = now
+
+    async def read(client, url):
+        if mode == "sse":
+            async with client.sse(url) as events:
+                return [event async for event in events]
+
+        async with client.stream("GET", url) as response:
+            async for _ in response.iter_lines():
+                pass
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+
+        async with Client(
+            backend="asyncio" if backend == "async" else backend
+        ) as client:
+            task = asyncio.create_task(measure())
+
+            try:
+                await read(client, url)
+            finally:
+                task.cancel()
+
+    # Without a turn for other tasks, the whole body is parsed in one go.
+    assert longest < 0.5

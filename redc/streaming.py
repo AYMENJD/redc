@@ -10,6 +10,9 @@ from .exceptions import HTTPError
 from .response import Response, _declared_charset, _response_encoding
 from .utils import Headers
 
+# Lines yielded in a row before other tasks get a turn.
+LINES_PER_TURN = 256
+
 
 class StreamResponse:
     """An HTTP response whose body is read incrementally."""
@@ -97,6 +100,7 @@ class StreamResponse:
 
         parts: list[bytes] = []
         size = 0
+        count = 0
         body = self.iter_bytes()
 
         try:
@@ -115,6 +119,11 @@ class StreamResponse:
 
                 for line in lines[:-1]:
                     yield decode(line)
+                    count += 1
+
+                    if count == LINES_PER_TURN:
+                        count = 0
+                        await asyncio.sleep(0)
 
                 parts = [lines[-1]]
                 size = len(lines[-1])
