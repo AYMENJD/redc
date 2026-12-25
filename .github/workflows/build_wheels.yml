@@ -159,9 +159,6 @@ jobs:
         with:
           python-version: ${{ env.USING_PYTHON_VERSION }}
 
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
-
       - name: Install cibuildwheel
         run: python -m pip install --upgrade pip cibuildwheel
 
@@ -216,12 +213,9 @@ jobs:
         with:
           python-version: ${{ env.USING_PYTHON_VERSION }}
 
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
-
       - name: Install build tools
         shell: bash
-        run: python -m pip install --upgrade pip cibuildwheel meson ninja
+        run: python -m pip install --upgrade pip "cibuildwheel[uv]" meson ninja
 
       - name: Cache dependencies
         id: deps
@@ -288,11 +282,8 @@ jobs:
         with:
           python-version: ${{ env.USING_PYTHON_VERSION }}
 
-      - name: Install the latest version of uv
-        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
-
       - name: Install cibuildwheel
-        run: python -m pip install --upgrade pip cibuildwheel
+        run: python -m pip install --upgrade pip "cibuildwheel[uv]"
 
       - name: Cache dependencies
         uses: actions/cache@v6
