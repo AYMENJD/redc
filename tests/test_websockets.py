@@ -337,6 +337,63 @@ async def test_websocket_iterates_over_messages(backend):
 
 
 @pytest.mark.parametrize(
+    "frames",
+    [b"\x01\x00" + b"\x00\x00" * 1000 + b"\x80\x04done", b"\x8a\x00" * 1000],
+    ids=["empty fragments", "pongs"],
+)
+async def test_websocket_limits_the_frames_read_at_once(frames):
+    loop = asyncio.get_running_loop()
+
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            writer.write(frames + b"\x81\x04done")
+            await writer.drain()
+            await reader.read()
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client() as client:
+            async with client.websocket(f"ws://127.0.0.1:{port}/") as socket:
+                deadline = loop.time() + 3
+
+                while (value := socket._native.recv(1024)) is None:
+                    assert loop.time() < deadline
+                    await asyncio.sleep(0.01)
+
+                assert value is False
+                assert await asyncio.wait_for(socket.recv(), 3) == "done"
+
+
+async def test_websocket_buffered_messages_let_other_tasks_run():
+    async def serve(reader, writer):
+        try:
+            await upgrade(reader, writer)
+            writer.write(b"\x82\x01a" * 1000)
+            await writer.drain()
+            await reader.read()
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+
+        async with Client() as client:
+            async with client.websocket(f"ws://127.0.0.1:{port}/") as socket:
+                assert await asyncio.wait_for(socket.recv(), 3) == b"a"
+                other = asyncio.Event()
+                asyncio.get_running_loop().call_soon(other.set)
+
+                for _ in range(500):
+                    assert await socket.recv() == b"a"
+
+                assert other.is_set()
+
+
+@pytest.mark.parametrize(
     "options", [{"interface": "redc-missing0"}, {"ip_version": "6"}]
 )
 async def test_websocket_inherits_interface_and_ip_version(backend, options):

@@ -107,12 +107,14 @@ class WebSocketHandle {
     return static_cast<uint64_t>(fd);
   }
 
-  // A tuple carries a close payload and true signals the message size limit.
+  // A tuple carries a close payload, true signals the message size limit and
+  // false that more is ready but the event loop should run first.
   py_object recv(size_t limit) {
     ensure_open();
     char buffer[16384];
 
-    for (;;) {
+    // Bounded, so a peer that sends endless empty or small fragments cannot block the event loop.
+    for (int frames = 0; frames < 256; frames++) {
       size_t length = 0;
       const curl_ws_frame *frame = nullptr;
       CURLcode error = curl_ws_recv(easy_, buffer, sizeof(buffer), &length, &frame);
@@ -173,6 +175,8 @@ class WebSocketHandle {
         return message;
       }
     }
+
+    return nb::bool_(false);
   }
 
   py_object send(const py_bytes &data, size_t offset, int kind) {

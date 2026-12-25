@@ -7,6 +7,9 @@ from sys import maxsize
 
 from . import redc_ext
 
+# Messages that recv() returns in a row before other tasks get a turn.
+_MESSAGES_PER_TURN = 256
+
 
 class WebSocket:
     """An async WebSocket connection owned by a RedC client.
@@ -88,6 +91,7 @@ class WebSocket:
         self._read_waiter: asyncio.Future[None] | None = None
         self._write_waiter: asyncio.Future[None] | None = None
         self._reading = False
+        self._received = 0
         self._closed = False
         self._handshake: asyncio.Task[None] | None = None
         self._fd: int | None = None
@@ -240,10 +244,24 @@ class WebSocket:
                 return None
 
             try:
+                self._received += 1
+
+                if self._received > _MESSAGES_PER_TURN:
+                    self._received = 1
+                    await asyncio.sleep(0)
+                    self._check_open()
+
                 value = self._native.recv(self._limit)
 
-                while value is None:
-                    await self._wait_readable()
+                while value is None or value is False:
+                    self._received = 1
+
+                    if value is None:
+                        await self._wait_readable()
+                    else:
+                        await asyncio.sleep(0)
+                        self._check_open()
+
                     value = self._native.recv(self._limit)
 
                 if type(value) is bytes or type(value) is str:
