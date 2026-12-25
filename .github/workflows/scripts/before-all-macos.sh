@@ -117,6 +117,7 @@ cd aws-lc
 # Explicitly set prefix to /usr/local and libdir to lib
 mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF \
+      -DDISABLE_CPU_JITTER_ENTROPY=ON \
       -DCMAKE_INSTALL_PREFIX=/usr/local -DCMAKE_INSTALL_LIBDIR=lib ..
 make -j"$JOBS"
 sudo make install
@@ -171,6 +172,7 @@ rm curl.tar.gz
 mv curl-$CURL_VERSION curl
 
 cd curl
+CFLAGS="-O2 -flto" \
 CPPFLAGS="-I$ZLIB_NG_PREFIX/include $CPPFLAGS" \
 LDFLAGS="-L$ZLIB_NG_PREFIX/lib $LDFLAGS" ./configure \
   --enable-shared \
@@ -202,7 +204,7 @@ LDFLAGS="-L$ZLIB_NG_PREFIX/lib $LDFLAGS" ./configure \
   --enable-dateparse \
   --enable-hsts \
   --enable-alt-svc \
-  --enable-headers-api \
+  --disable-headers-api \
   --enable-proxy \
   --enable-file \
   --disable-ftp \

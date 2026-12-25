@@ -80,7 +80,8 @@ mv aws-lc-$AWSLC_VERSION aws-lc
 
 cd aws-lc
 mkdir build && cd build
-cmake -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF ..
+cmake -A x64 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF \
+    -DDISABLE_CPU_JITTER_ENTROPY=ON ..
 cmake --build . --config Release --target install -j
 cd ../.. && rm -rf aws-lc
 
@@ -158,6 +159,8 @@ cmake .. \
     -DCURL_CA_FALLBACK=OFF \
     -DCURL_CA_NATIVE=OFF \
     -DCURL_DISABLE_CA_SEARCH=ON \
+    -DCURL_LTO=ON \
+    -DCURL_DISABLE_HEADERS_API=ON \
     -DCURL_DISABLE_FTP=ON \
     -DCURL_DISABLE_LDAP=ON \
     -DCURL_DISABLE_RTSP=ON \

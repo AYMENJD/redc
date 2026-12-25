@@ -124,7 +124,8 @@ cd aws-lc
 
 mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DENABLE_PRE_SONAME_BUILD=OFF \
-      -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF -DCMAKE_INSTALL_LIBDIR=lib64 ..
+      -DBUILD_TESTING=OFF -DBUILD_TOOL=OFF -DDISABLE_CPU_JITTER_ENTROPY=ON \
+      -DCMAKE_INSTALL_LIBDIR=lib64 ..
 make -j"$JOBS"
 make install
 ldconfig
@@ -188,7 +189,7 @@ rm curl.tar.gz
 mv curl-$CURL_VERSION curl
 
 cd curl
-LDFLAGS="$LDFLAGS -Wl,--exclude-libs,libz.a" ./configure \
+CFLAGS="-O2 -flto -ffat-lto-objects" LDFLAGS="$LDFLAGS -Wl,--exclude-libs,libz.a" ./configure \
   --enable-shared \
   --disable-static \
   --enable-optimize \
@@ -217,7 +218,7 @@ LDFLAGS="$LDFLAGS -Wl,--exclude-libs,libz.a" ./configure \
   --enable-dateparse \
   --enable-hsts \
   --enable-alt-svc \
-  --enable-headers-api \
+  --disable-headers-api \
   --enable-proxy \
   --enable-file \
   --disable-ftp \
