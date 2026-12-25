@@ -27,7 +27,6 @@ pycparser==3.12
 pyreqwest==0.17.0
 qh3==2.1.2
 redc==1.0.2
-rnet==2.4.2
 trustifi==46
 typing_extensions==4.16.0
 urllib3-future==2.25.912

@@ -141,7 +141,6 @@ CLIENTS = {
     "nextreq": Client("nextreq", "nextreq", "nextreq"),
     "primp": Client("primp", "primp", "primp"),
     "pyreqwest": Client("pyreqwest", "pyreqwest", "pyreqwest.client"),
-    "rnet": Client("rnet", "rnet", "rnet", ("h1", "tls", "h2", "websocket")),
     "websockets": Client(
         "websockets", "websockets", "websockets.asyncio.client", ("websocket",)
     ),

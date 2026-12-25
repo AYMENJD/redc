@@ -112,25 +112,6 @@ async def open_websocket(name, module, workload, url):
 
                     yield socket.send_bytes, recv
 
-        elif name == "rnet":
-            client = module.Client(default_headers=HEADERS, no_proxy=True)
-
-            @asynccontextmanager
-            async def connect():
-                socket = await client.websocket(url)
-                try:
-
-                    async def send(data):
-                        await socket.send(module.Message.from_binary(data))
-
-                    async def recv():
-                        message = await socket.recv()
-                        return message.binary if message is not None else None
-
-                    yield send, recv
-                finally:
-                    await socket.close()
-
         else:  # Niquests
             client = await stack.enter_async_context(niquests_client(module, limit))
 

@@ -134,7 +134,7 @@ async def open_client(name, module, workload, origin, ca):
         yield get, details
         return
 
-    elif name == "pyreqwest":
+    else:  # pyreqwest
         builder = (
             module.ClientBuilder()
             .default_headers(HEADERS)
@@ -155,25 +155,6 @@ async def open_client(name, module, workload, origin, ca):
                 return response.status, await response.bytes(), response.get_header
 
             yield get, details
-        return
-
-    else:  # rnet
-        client = module.Client(
-            default_headers=HEADERS,
-            cookie_store=False,
-            no_proxy=True,
-            verify=ca,
-            http1_only=not h2,
-            http2_only=h2,
-            timeout=TIMEOUT,
-            pool_max_idle_per_host=connections,
-        )
-
-        async def get():
-            response = await client.get(url)
-            return response.status, await response.bytes(), response.headers.get
-
-        yield get, details
         return
 
     async with client:

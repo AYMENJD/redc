@@ -39,7 +39,6 @@
       "pyreqwest": "0.17.0",
       "qh3": "2.1.2",
       "redc": "1.0.2",
-      "rnet": "2.4.2",
       "trustifi": "46",
       "typing_extensions": "4.16.0",
       "urllib3-future": "2.25.912",
@@ -109,10 +108,6 @@
         "pyreqwest"
       ],
       [
-        "h1",
-        "rnet"
-      ],
-      [
         "h2",
         "redc-asyncio"
       ],
@@ -143,10 +138,6 @@
       [
         "h2",
         "pyreqwest"
-      ],
-      [
-        "h2",
-        "rnet"
       ],
       [
         "h3",
@@ -201,10 +192,6 @@
         "pyreqwest"
       ],
       [
-        "download",
-        "rnet"
-      ],
-      [
         "serial",
         "redc-asyncio"
       ],
@@ -239,10 +226,6 @@
       [
         "serial",
         "pyreqwest"
-      ],
-      [
-        "serial",
-        "rnet"
       ],
       [
         "tls",
@@ -281,10 +264,6 @@
         "pyreqwest"
       ],
       [
-        "tls",
-        "rnet"
-      ],
-      [
         "delay",
         "redc-asyncio"
       ],
@@ -319,10 +298,6 @@
       [
         "delay",
         "pyreqwest"
-      ],
-      [
-        "delay",
-        "rnet"
       ]
     ]
   },
@@ -473,19 +448,6 @@
     },
     {
       "round": 1,
-      "scenario": "tls",
-      "client": "rnet",
-      "requests": 2421,
-      "elapsed_s": 1.000271481985692,
-      "req_s": 2420.342920497888,
-      "mib_s": 0.00230821888017453,
-      "cpu_us": 273.57749029326726,
-      "p99_ms": 0.86858996655792,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 1,
       "scenario": "h2",
       "client": "nextreq",
       "requests": 2551,
@@ -605,19 +567,6 @@
     },
     {
       "round": 1,
-      "scenario": "h1",
-      "client": "rnet",
-      "requests": 7829,
-      "elapsed_s": 1.0078539089881815,
-      "req_s": 7767.990906400112,
-      "mib_s": 0.007408133417511093,
-      "cpu_us": 174.8339897815813,
-      "p99_ms": 14.909581979736686,
-      "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 1,
       "scenario": "h2",
       "client": "niquests",
       "requests": 984,
@@ -656,19 +605,6 @@
       "client_details": {
         "curl": "libcurl/8.23.0-IMPERSONATE BoringSSL zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.7 nghttp2/1.63.0 ngtcp2/1.20.0 nghttp3/1.15.0 curl-impersonate/local"
       }
-    },
-    {
-      "round": 1,
-      "scenario": "serial",
-      "client": "rnet",
-      "requests": 2965,
-      "elapsed_s": 1.0000760999973863,
-      "req_s": 2964.774380677379,
-      "mib_s": 0.002827429180791263,
-      "cpu_us": 211.1366876897133,
-      "p99_ms": 0.6463769823312759,
-      "observed_connections": 1,
-      "client_details": {}
     },
     {
       "round": 1,
@@ -1013,19 +949,6 @@
     {
       "round": 1,
       "scenario": "delay",
-      "client": "rnet",
-      "requests": 6719,
-      "elapsed_s": 1.0092482320033014,
-      "req_s": 6657.4305378401905,
-      "mib_s": 0.006349020517196837,
-      "cpu_us": 201.20293466289624,
-      "p99_ms": 14.179199992213398,
-      "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 1,
-      "scenario": "delay",
       "client": "redc-asyncio",
       "requests": 9780,
       "elapsed_s": 1.005823560000863,
@@ -1050,19 +973,6 @@
       "cpu_us": 4170.093344086022,
       "p99_ms": 72.54366797860712,
       "observed_connections": 8,
-      "client_details": {}
-    },
-    {
-      "round": 1,
-      "scenario": "h2",
-      "client": "rnet",
-      "requests": 7604,
-      "elapsed_s": 1.0078709259978496,
-      "req_s": 7544.616878864332,
-      "mib_s": 0.007195107344497997,
-      "cpu_us": 169.2142193582325,
-      "p99_ms": 14.14328598184511,
-      "observed_connections": 1,
       "client_details": {}
     },
     {
@@ -1093,19 +1003,6 @@
         "version": "1.0.2",
         "curl": "libcurl/8.24.0 AWS-LC/5.17.0 zlib/1.3 brotli/1.1.0 zstd/1.5.5 c-ares/1.27.0 libidn2/2.3.7 libpsl/0.21.2 nghttp2/1.59.0 ngtcp2/1.26.0 nghttp3/1.19.0\nRelease-Date: 2026-12-09\nProtocols: file http https ws wss\nFeatures: AsynchDNS HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Largefile PSL SSL UnixSockets alt-svc brotli libz threadsafe zstd"
       }
-    },
-    {
-      "round": 1,
-      "scenario": "download",
-      "client": "rnet",
-      "requests": 1491,
-      "elapsed_s": 1.0027800030075014,
-      "req_s": 1486.8665066397884,
-      "mib_s": 1486.8665066397884,
-      "cpu_us": 975.3866418511067,
-      "p99_ms": 10.026047995779663,
-      "observed_connections": 9,
-      "client_details": {}
     },
     {
       "round": 1,
@@ -1245,19 +1142,6 @@
         "version": "1.0.2",
         "curl": "libcurl/8.24.0 AWS-LC/5.17.0 zlib/1.3 brotli/1.1.0 zstd/1.5.5 c-ares/1.27.0 libidn2/2.3.7 libpsl/0.21.2 nghttp2/1.59.0 ngtcp2/1.26.0 nghttp3/1.19.0\nRelease-Date: 2026-12-09\nProtocols: file http https ws wss\nFeatures: AsynchDNS HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Largefile PSL SSL UnixSockets alt-svc brotli libz threadsafe zstd"
       }
-    },
-    {
-      "round": 2,
-      "scenario": "h1",
-      "client": "rnet",
-      "requests": 10690,
-      "elapsed_s": 1.0060675549902953,
-      "req_s": 10625.52901838,
-      "mib_s": 0.01013329412305832,
-      "cpu_us": 127.65113826005613,
-      "p99_ms": 10.495378985069692,
-      "observed_connections": 64,
-      "client_details": {}
     },
     {
       "round": 2,
@@ -1666,19 +1550,6 @@
     },
     {
       "round": 2,
-      "scenario": "tls",
-      "client": "rnet",
-      "requests": 3418,
-      "elapsed_s": 1.00006046902854,
-      "req_s": 3417.7933293576234,
-      "mib_s": 0.0032594617169929728,
-      "cpu_us": 229.2090409596255,
-      "p99_ms": 0.6112320115789771,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 2,
       "scenario": "serial",
       "client": "nextreq",
       "requests": 3528,
@@ -1746,19 +1617,6 @@
       "cpu_us": 88.89667561801984,
       "p99_ms": 11.768712021876127,
       "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 2,
-      "scenario": "serial",
-      "client": "rnet",
-      "requests": 2858,
-      "elapsed_s": 1.0000463929609396,
-      "req_s": 2857.8674150686425,
-      "mib_s": 0.0027254747534452843,
-      "cpu_us": 273.8302533240028,
-      "p99_ms": 0.7248349720612168,
-      "observed_connections": 1,
       "client_details": {}
     },
     {
@@ -1956,19 +1814,6 @@
     },
     {
       "round": 2,
-      "scenario": "download",
-      "client": "rnet",
-      "requests": 1507,
-      "elapsed_s": 1.0036301650106907,
-      "req_s": 1501.5491288904686,
-      "mib_s": 1501.5491288904686,
-      "cpu_us": 958.1031619110815,
-      "p99_ms": 9.464739006944,
-      "observed_connections": 11,
-      "client_details": {}
-    },
-    {
-      "round": 2,
       "scenario": "h3",
       "client": "redc-asyncio",
       "requests": 30232,
@@ -2011,19 +1856,6 @@
     },
     {
       "round": 2,
-      "scenario": "h2",
-      "client": "rnet",
-      "requests": 10488,
-      "elapsed_s": 1.0065639569656923,
-      "req_s": 10419.606153608252,
-      "mib_s": 0.009936910775764706,
-      "cpu_us": 121.38198217009916,
-      "p99_ms": 9.666480997111648,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 2,
       "scenario": "tls",
       "client": "primp",
       "requests": 3508,
@@ -2050,19 +1882,6 @@
         "version": "1.0.2",
         "curl": "libcurl/8.24.0 AWS-LC/5.17.0 zlib/1.3 brotli/1.1.0 zstd/1.5.5 c-ares/1.27.0 libidn2/2.3.7 libpsl/0.21.2 nghttp2/1.59.0 ngtcp2/1.26.0 nghttp3/1.19.0\nRelease-Date: 2026-12-09\nProtocols: file http https ws wss\nFeatures: AsynchDNS HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Largefile PSL SSL UnixSockets alt-svc brotli libz threadsafe zstd"
       }
-    },
-    {
-      "round": 2,
-      "scenario": "delay",
-      "client": "rnet",
-      "requests": 8780,
-      "elapsed_s": 1.0066744950017892,
-      "req_s": 8721.78647973434,
-      "mib_s": 0.008317743758901921,
-      "cpu_us": 140.27683291571753,
-      "p99_ms": 10.330950026400387,
-      "observed_connections": 64,
-      "client_details": {}
     },
     {
       "round": 2,
@@ -2163,19 +1982,6 @@
     },
     {
       "round": 3,
-      "scenario": "h2",
-      "client": "rnet",
-      "requests": 11709,
-      "elapsed_s": 1.00721056596376,
-      "req_s": 11625.175902316038,
-      "mib_s": 0.011086631681743658,
-      "cpu_us": 109.578143735588,
-      "p99_ms": 8.83848499506712,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 3,
       "scenario": "tls",
       "client": "nextreq",
       "requests": 3712,
@@ -2270,19 +2076,6 @@
       "mib_s": 0.0012000863487110459,
       "cpu_us": 714.7776783161238,
       "p99_ms": 1.8790329922921956,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 3,
-      "scenario": "tls",
-      "client": "rnet",
-      "requests": 3270,
-      "elapsed_s": 1.0000930270180106,
-      "req_s": 3269.6958299471385,
-      "mib_s": 0.0031182249354812035,
-      "cpu_us": 238.2040403669725,
-      "p99_ms": 0.6366510060615838,
       "observed_connections": 1,
       "client_details": {}
     },
@@ -2588,19 +2381,6 @@
     },
     {
       "round": 3,
-      "scenario": "serial",
-      "client": "rnet",
-      "requests": 3279,
-      "elapsed_s": 1.0000832190271467,
-      "req_s": 3278.7271475165044,
-      "mib_s": 0.0031268378710904163,
-      "cpu_us": 239.3336941140592,
-      "p99_ms": 0.6357890088111162,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 3,
       "scenario": "delay",
       "client": "nextreq",
       "requests": 10211,
@@ -2626,19 +2406,6 @@
       "client_details": {
         "curl": "libcurl/8.23.0-IMPERSONATE BoringSSL zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.7 nghttp2/1.63.0 ngtcp2/1.20.0 nghttp3/1.15.0 curl-impersonate/local"
       }
-    },
-    {
-      "round": 3,
-      "scenario": "download",
-      "client": "rnet",
-      "requests": 1466,
-      "elapsed_s": 1.0046626990078948,
-      "req_s": 1459.196207291936,
-      "mib_s": 1459.196207291936,
-      "cpu_us": 985.9159611186903,
-      "p99_ms": 9.376634028740227,
-      "observed_connections": 11,
-      "client_details": {}
     },
     {
       "round": 3,
@@ -2684,19 +2451,6 @@
         "version": "1.0.2",
         "curl": "libcurl/8.24.0 AWS-LC/5.17.0 zlib/1.3 brotli/1.1.0 zstd/1.5.5 c-ares/1.27.0 libidn2/2.3.7 libpsl/0.21.2 nghttp2/1.59.0 ngtcp2/1.26.0 nghttp3/1.19.0\nRelease-Date: 2026-12-09\nProtocols: file http https ws wss\nFeatures: AsynchDNS HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Largefile PSL SSL UnixSockets alt-svc brotli libz threadsafe zstd"
       }
-    },
-    {
-      "round": 3,
-      "scenario": "delay",
-      "client": "rnet",
-      "requests": 8694,
-      "elapsed_s": 1.0088839419768192,
-      "req_s": 8617.443135198359,
-      "mib_s": 0.008218234191130026,
-      "cpu_us": 146.37231423970553,
-      "p99_ms": 10.98515500780195,
-      "observed_connections": 64,
-      "client_details": {}
     },
     {
       "round": 3,
@@ -2922,19 +2676,6 @@
       "client_details": {
         "curl": "libcurl/8.23.0-IMPERSONATE BoringSSL zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.7 nghttp2/1.63.0 ngtcp2/1.20.0 nghttp3/1.15.0 curl-impersonate/local"
       }
-    },
-    {
-      "round": 3,
-      "scenario": "h1",
-      "client": "rnet",
-      "requests": 10148,
-      "elapsed_s": 1.003806006978266,
-      "req_s": 10109.523084593098,
-      "mib_s": 0.009641192516892527,
-      "cpu_us": 133.44654680725264,
-      "p99_ms": 11.074392998125404,
-      "observed_connections": 64,
-      "client_details": {}
     },
     {
       "round": 3,
@@ -3188,19 +2929,6 @@
     },
     {
       "round": 4,
-      "scenario": "serial",
-      "client": "rnet",
-      "requests": 3770,
-      "elapsed_s": 1.000029516988434,
-      "req_s": 3769.8887242381297,
-      "mib_s": 0.0035952460520154283,
-      "cpu_us": 210.7460604774536,
-      "p99_ms": 0.5920199910178781,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 4,
       "scenario": "tls",
       "client": "primp",
       "requests": 4100,
@@ -3447,19 +3175,6 @@
     },
     {
       "round": 4,
-      "scenario": "delay",
-      "client": "rnet",
-      "requests": 8336,
-      "elapsed_s": 1.0082322789821774,
-      "req_s": 8267.93604387998,
-      "mib_s": 0.007884918254737834,
-      "cpu_us": 153.37983193378116,
-      "p99_ms": 11.304836953058839,
-      "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 4,
       "scenario": "tls",
       "client": "curl_cffi",
       "requests": 2073,
@@ -3611,19 +3326,6 @@
     },
     {
       "round": 4,
-      "scenario": "h2",
-      "client": "rnet",
-      "requests": 10379,
-      "elapsed_s": 1.0056364929769188,
-      "req_s": 10320.826732605672,
-      "mib_s": 0.009842707378965065,
-      "cpu_us": 122.83505809808264,
-      "p99_ms": 9.934905974660069,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 4,
       "scenario": "tls",
       "client": "nextreq",
       "requests": 3213,
@@ -3694,19 +3396,6 @@
     },
     {
       "round": 4,
-      "scenario": "h1",
-      "client": "rnet",
-      "requests": 10136,
-      "elapsed_s": 1.0048078000545502,
-      "req_s": 10087.50131064839,
-      "mib_s": 0.009620190916679754,
-      "cpu_us": 133.52894583662197,
-      "p99_ms": 10.991301969625056,
-      "observed_connections": 63,
-      "client_details": {}
-    },
-    {
-      "round": 4,
       "scenario": "serial",
       "client": "primp",
       "requests": 3538,
@@ -3733,19 +3422,6 @@
     },
     {
       "round": 4,
-      "scenario": "tls",
-      "client": "rnet",
-      "requests": 2562,
-      "elapsed_s": 1.000170984014403,
-      "req_s": 2561.5620138437307,
-      "mib_s": 0.002442895902484637,
-      "cpu_us": 302.11960889929736,
-      "p99_ms": 0.9085659985430539,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 4,
       "scenario": "h1",
       "client": "niquests",
       "requests": 1289,
@@ -3755,19 +3431,6 @@
       "cpu_us": 789.1328828549263,
       "p99_ms": 90.6295389868319,
       "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 4,
-      "scenario": "download",
-      "client": "rnet",
-      "requests": 1440,
-      "elapsed_s": 1.0053017279715277,
-      "req_s": 1432.4057742401333,
-      "mib_s": 1432.4057742401333,
-      "cpu_us": 1003.0122597222224,
-      "p99_ms": 10.3886749711819,
-      "observed_connections": 9,
       "client_details": {}
     },
     {
@@ -3867,19 +3530,6 @@
       "cpu_us": 1380.226305936073,
       "p99_ms": 175.6609799922444,
       "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 5,
-      "scenario": "h1",
-      "client": "rnet",
-      "requests": 11169,
-      "elapsed_s": 1.0054563299636357,
-      "req_s": 11108.388964445576,
-      "mib_s": 0.010593785252042366,
-      "cpu_us": 121.58595675530484,
-      "p99_ms": 9.649377025198191,
-      "observed_connections": 64,
       "client_details": {}
     },
     {
@@ -4033,19 +3683,6 @@
     },
     {
       "round": 5,
-      "scenario": "delay",
-      "client": "rnet",
-      "requests": 9284,
-      "elapsed_s": 1.0061251529841684,
-      "req_s": 9227.48027167758,
-      "mib_s": 0.008800010940244274,
-      "cpu_us": 121.47562537699268,
-      "p99_ms": 9.593216993380338,
-      "observed_connections": 64,
-      "client_details": {}
-    },
-    {
-      "round": 5,
       "scenario": "serial",
       "client": "redc-threaded",
       "requests": 5252,
@@ -4059,19 +3696,6 @@
         "version": "1.0.2",
         "curl": "libcurl/8.24.0 AWS-LC/5.17.0 zlib/1.3 brotli/1.1.0 zstd/1.5.5 c-ares/1.27.0 libidn2/2.3.7 libpsl/0.21.2 nghttp2/1.59.0 ngtcp2/1.26.0 nghttp3/1.19.0\nRelease-Date: 2026-12-09\nProtocols: file http https ws wss\nFeatures: AsynchDNS HSTS HTTP2 HTTP3 HTTPS-proxy IDN IPv6 Largefile PSL SSL UnixSockets alt-svc brotli libz threadsafe zstd"
       }
-    },
-    {
-      "round": 5,
-      "scenario": "tls",
-      "client": "rnet",
-      "requests": 3612,
-      "elapsed_s": 1.0001358960289508,
-      "req_s": 3611.509210239809,
-      "mib_s": 0.0034442035772703256,
-      "cpu_us": 217.9453516057586,
-      "p99_ms": 0.5935990484431386,
-      "observed_connections": 1,
-      "client_details": {}
     },
     {
       "round": 5,
@@ -4249,19 +3873,6 @@
     },
     {
       "round": 5,
-      "scenario": "h2",
-      "client": "rnet",
-      "requests": 10071,
-      "elapsed_s": 1.0051576789701357,
-      "req_s": 10019.323545653597,
-      "mib_s": 0.009555171533254239,
-      "cpu_us": 127.07933819878859,
-      "p99_ms": 10.239663009997457,
-      "observed_connections": 1,
-      "client_details": {}
-    },
-    {
-      "round": 5,
       "scenario": "h1",
       "client": "redc-asyncio",
       "requests": 36481,
@@ -4382,19 +3993,6 @@
       "cpu_us": 1102.2411135611908,
       "p99_ms": 14.849727973341942,
       "observed_connections": 8,
-      "client_details": {}
-    },
-    {
-      "round": 5,
-      "scenario": "download",
-      "client": "rnet",
-      "requests": 1389,
-      "elapsed_s": 1.0034301319974475,
-      "req_s": 1384.2518334934089,
-      "mib_s": 1384.2518334934089,
-      "cpu_us": 1038.4951295896328,
-      "p99_ms": 10.34165802411735,
-      "observed_connections": 9,
       "client_details": {}
     },
     {
@@ -4671,19 +4269,6 @@
       "cpu_us": 95.53564758636824,
       "p99_ms": 7.650666986592114,
       "observed_connections": 58,
-      "client_details": {}
-    },
-    {
-      "round": 5,
-      "scenario": "serial",
-      "client": "rnet",
-      "requests": 3044,
-      "elapsed_s": 1.0002430570311844,
-      "req_s": 3043.260314182913,
-      "mib_s": 0.0029022791997746593,
-      "cpu_us": 257.2633403416557,
-      "p99_ms": 0.7532570161856711,
-      "observed_connections": 1,
       "client_details": {}
     },
     {

@@ -80,6 +80,6 @@ To match the published dependencies, add `-c docs/benchmarks/data/versions.txt` 
 | `websocket` | 32 | One 64-byte binary echo in flight per connection |
 | `sse` | 32 | 50 events/s per connection over HTTP/1.1 |
 
-- WebSockets compare RedC, aiohttp, curl_cffi, Niquests, rnet, and websockets. The server disables compression and echoes complete binary messages. The runner checks every echo and reports completed round trips per second, CPU per echo, and p99 round-trip time. RedC shares one WebSocket implementation across its backends, so it has one row.
+- WebSockets compare RedC, aiohttp, curl_cffi, Niquests, and websockets. The server disables compression and echoes complete binary messages. The runner checks every echo and reports completed round trips per second, CPU per echo, and p99 round-trip time. RedC shares one WebSocket implementation across its backends, so it has one row.
 - SSE compares both RedC backends, aiohttp with aiohttp-sse-client, HTTPX with httpx-sse, and Niquests. The server schedules all streams together, flushes each event, and adds its send timestamp and sequence ID. The runner checks the ID and both data lines of every parsed event. The tables rank by client CPU per event and include p99 latency from the server timestamp to event delivery. Missing, duplicate, and out-of-order events invalidate a trial.
 - Both use plaintext loopback and exclude connection setup and warmup from the measurements. CPU includes the client's worker threads and checks. These workloads measure small messages on established connections.

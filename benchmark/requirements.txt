@@ -8,5 +8,4 @@ nextreq==0.9.1
 niquests[http3]==3.21.5
 primp==2.0.2
 pyreqwest==0.17.0
-rnet==2.4.2
 websockets==17.4
