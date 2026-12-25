@@ -240,6 +240,7 @@ class Client:
         dns_servers: str | None = None,
         happy_eyeballs_delay_ms: int | None = None,
         netrc_file: str | PathLike[str] | None = None,
+        allow_file_urls: bool = False,
         proxy_url: str | None = None,
         verify: bool = True,
         auth: (
@@ -408,6 +409,10 @@ class Client:
                 Path of a netrc file with credentials for requests without ``auth`` or an
                 ``Authorization`` header. Default is ``None``
 
+            allow_file_urls (``bool``, *optional*):
+                Whether requests may read local files with ``file://`` URLs. Leave it off when
+                URLs come from someone else. Default is ``False``
+
             proxy_url (``str``, *optional*):
                 Proxy server URL for every request (e.g., ``http://user:pass@host:port``). Default is ``None``
 
@@ -448,6 +453,7 @@ class Client:
         _check_type("verbose", verbose, bool, "bool or None", optional=True)
         _check_type("raise_for_status", raise_for_status, bool, "bool")
         _check_type("keep_alive", keep_alive, bool, "bool")
+        _check_type("allow_file_urls", allow_file_urls, bool, "bool")
         _check_type("proxy_url", proxy_url, str, "string", optional=True)
         _check_type("verify", verify, bool, "bool")
         _check_type("auth", auth, (str, tuple), "tuple or string", optional=True)
@@ -615,6 +621,9 @@ class Client:
                 raise ValueError("netrc_file must be a nonempty path")
 
             self.__redc_ext.set_netrc(netrc_file)
+
+        if allow_file_urls:
+            self.__redc_ext.allow_file_urls()
 
         self.__websocket_network = (
             self.__default_interface,

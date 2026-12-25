@@ -313,6 +313,10 @@ void RedC::set_netrc(const string &path) {
   netrc_file_ = path;
 }
 
+void RedC::allow_file_urls() {
+  allow_file_urls_ = true;
+}
+
 bool RedC::is_running() {
   return running_;
 }
@@ -1260,7 +1264,9 @@ py_object RedC::request(const char *method, std::string_view url, const py_objec
     curl_easy_setopt(easy, CURLOPT_SHARE, share_handle_);
     RequestBuilder::set_url(easy, url, params);
 
-    set_required_option(easy, CURLOPT_PROTOCOLS_STR, pull_stream ? "http,https" : "http,https,file");
+    // libcurl writes to a file:// URL when the request has a body, so only plain reads may use one.
+    const bool allow_file = allow_file_urls_ && !pull_stream && raw_data.is_none() && data.is_none() && files.is_none();
+    set_required_option(easy, CURLOPT_PROTOCOLS_STR, allow_file ? "http,https,file" : "http,https");
     set_required_option(easy, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
 
     set_required_option(easy, CURLOPT_CUSTOMREQUEST, method);
@@ -2355,6 +2361,8 @@ NB_MODULE(redc_ext, m) {
       .def("set_happy_eyeballs_delay", &RedC::set_happy_eyeballs_delay)
 
       .def("set_netrc", &RedC::set_netrc)
+
+      .def("allow_file_urls", &RedC::allow_file_urls)
 
       .def("is_running", &RedC::is_running)
       .def("cancel", &RedC::cancel, arg("future"))

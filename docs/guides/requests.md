@@ -108,13 +108,14 @@ A file body is read again from where it started, so the file must be seekable. A
 
 With `base_url`, a path is added to the end of it. An absolute `http://` or `https://` URL is used as it is. Spaces and characters outside ASCII are percent-encoded, and `response.url` shows the encoded URL.
 
-The request itself may be `http`, `https`, or `file`:
+A request can only go to `http` or `https`. To read local files with `file://` URLs, allow it on the client:
 
 ```python
-await client.get("file:///tmp/notes.txt")
+async with Client(allow_file_urls=True) as client:
+    response = await client.get("file:///tmp/notes.txt")
 ```
 
-`file://` reads the local file. It is not an HTTP response from a server, and a redirect cannot turn into one.
+Leave it off when URLs come from someone else, since they could then read any file your program can. A `file://` request cannot have a body, and `stream()` and `sse()` do not accept it.
 
 Pass `netrc_file` to enable authentication from a specific netrc file:
 

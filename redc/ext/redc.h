@@ -270,6 +270,8 @@ class RedC {
 
   void set_netrc(const string &path);
 
+  void allow_file_urls();
+
   py_list get_cookies(bool netscape);
   void clear_cookies();
 
@@ -356,6 +358,8 @@ class RedC {
   long happy_eyeballs_delay_{-1};
 
   string netrc_file_;
+
+  bool allow_file_urls_{false};
 
   // Cleared by ~RedC(): drain callbacks already queued on the loop become no-ops.
   std::shared_ptr<std::atomic<bool>> alive_;

@@ -21,7 +21,9 @@ async def test_connection_fields_without_network_connection(tmp_path, backend):
     path = tmp_path / "body.txt"
     path.write_bytes(b"hello")
 
-    async with Client(backend="asyncio" if backend == "async" else backend) as client:
+    async with Client(
+        backend="asyncio" if backend == "async" else backend, allow_file_urls=True
+    ) as client:
         response = await client.get(path.as_uri())
 
     assert response.content == b"hello"

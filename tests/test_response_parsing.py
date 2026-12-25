@@ -312,13 +312,19 @@ async def test_large_body_cut_short(raw_client):
         assert r.curl_code == 18
 
 
-async def test_transfer_without_network_completes_promptly(raw_client):
+async def test_transfer_without_network_completes_promptly(backend):
     """file:// transfers finish inside curl_multi_perform(); they must not wait for a poll."""
     url = Path(__file__).as_uri()
-    start = time.perf_counter()
-    for _ in range(20):
-        r = await raw_client.get(url)
-    elapsed = time.perf_counter() - start
+
+    async with Client(
+        backend="asyncio" if backend == "async" else backend, allow_file_urls=True
+    ) as client:
+        start = time.perf_counter()
+
+        for _ in range(20):
+            r = await client.get(url)
+
+        elapsed = time.perf_counter() - start
 
     assert r.curl_code == 0
     assert b"test_transfer_without_network_completes_promptly" in r.content
