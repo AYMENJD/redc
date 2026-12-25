@@ -168,6 +168,20 @@ def test_text_unknown_encoding_still_raises():
         response.text
 
 
+@pytest.mark.parametrize(
+    "charset",
+    ["punycode", "PunyCode", "idna", "unicode_escape", "raw-unicode-escape", "palmos"],
+)
+def test_text_rejects_encodings_that_only_python_has(charset):
+    response = make_response(f"text/plain; charset={charset}", b"a" * 1000)
+    assert response.charset == charset.lower()
+
+    with pytest.raises(LookupError, match="unknown encoding"):
+        response.text
+
+    assert response.decode("ascii") == "a" * 1000
+
+
 def test_charset_remains_lazy_and_skips_headers_without_parameters(monkeypatch):
     def unexpected_parser(value):
         pytest.fail("Parsing should occur only when charset is requested")

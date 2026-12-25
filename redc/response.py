@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 from email.message import Message
 from functools import cached_property, lru_cache
 from typing import Any
@@ -21,6 +22,34 @@ def _declared_charset(content_type: str) -> str | None:
     message["Content-Type"] = content_type
 
     return message.get_content_charset()
+
+
+# Encodings that only Python has. No server sends them in good faith, and decoding
+# punycode takes quadratic time, which would let a response block the event loop.
+_PYTHON_ENCODINGS = frozenset(
+    (
+        "idna",
+        "mbcs",
+        "oem",
+        "palmos",
+        "punycode",
+        "raw-unicode-escape",
+        "undefined",
+        "unicode-escape",
+    )
+)
+
+
+@lru_cache(maxsize=128)
+def _response_encoding(charset: str) -> str:
+    """Return the encoding of a declared charset, or raise LookupError."""
+
+    encoding = codecs.lookup(charset).name
+
+    if encoding.replace("_", "-") in _PYTHON_ENCODINGS:
+        raise LookupError(f"unknown encoding: {charset}")
+
+    return encoding
 
 
 class Response:
@@ -349,7 +378,11 @@ class Response:
         """
 
         if self.status_code != -1:
-            return self.__response.decode(encoding=self.charset or "utf-8")
+            charset = self.charset
+
+            return self.__response.decode(
+                encoding=_response_encoding(charset) if charset else "utf-8"
+            )
 
     def decode(self, encoding: str) -> str | None:
         """Decodes the response content as a string using the specified encoding

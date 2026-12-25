@@ -7,7 +7,7 @@ from threading import Lock
 
 from .codes import HTTPStatus
 from .exceptions import HTTPError
-from .response import Response, _declared_charset
+from .response import Response, _declared_charset, _response_encoding
 from .utils import Headers
 
 
@@ -82,9 +82,8 @@ class StreamResponse:
 
         if encoding is None:
             content_type = self.headers.get("content-type")
-            encoding = (
-                _declared_charset(content_type) if content_type else None
-            ) or "utf-8"
+            charset = _declared_charset(content_type) if content_type else None
+            encoding = _response_encoding(charset) if charset else "utf-8"
 
         # Splitting the bytes needs an encoding where a newline is a single byte.
         if "\n".encode(encoding) != b"\n":

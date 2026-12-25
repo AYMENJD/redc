@@ -20,7 +20,7 @@ if response:
 
 A buffered body is capped at 16 MiB. Use [async iteration or a stream callback](streaming.md) for larger bodies. An oversized buffered body aborts the transfer, and `raise_for_status()` raises `FilesizeExceededError`.
 
-`response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Unknown encodings and invalid encoded content raise Python decoding errors.
+`response.text` uses the declared `Content-Type` charset when present and UTF-8 otherwise. Use `response.charset` to inspect it or `response.decode(encoding)` to choose a different encoding. Unknown encodings and invalid encoded content raise Python decoding errors. So do encodings that only Python has, such as `punycode`.
 
 ## Where it connected
 
