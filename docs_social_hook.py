@@ -31,7 +31,7 @@ def on_post_page(output: str, page, config):
     site = config.site_url.rstrip("/")
     title = html.escape(_title(page, config), quote=True)
     desc = html.escape(_desc(page, config), quote=True)
-    image = "https://opengraph.githubassets.com/1/AYMENJD/redc"
+    image = f"{site}/assets/social-card.jpg"
     url = html.escape(page.canonical_url or f"{site}/", quote=True)
     name = html.escape(config.site_name, quote=True)
 
@@ -42,9 +42,10 @@ def on_post_page(output: str, page, config):
         f'<meta property="og:description" content="{desc}" />',
         f'<meta property="og:url" content="{url}" />',
         f'<meta property="og:image" content="{image}" />',
-        '<meta property="og:image:type" content="image/png" />',
+        '<meta property="og:image:type" content="image/jpeg" />',
         '<meta property="og:image:width" content="1200" />',
         '<meta property="og:image:height" content="630" />',
+        f'<meta property="og:image:alt" content="{SHARE_TITLE}" />',
         '<meta name="twitter:card" content="summary_large_image" />',
         f'<meta name="twitter:title" content="{title}" />',
         f'<meta name="twitter:description" content="{desc}" />',
