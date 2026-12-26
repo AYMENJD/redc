@@ -153,16 +153,17 @@ kbd { margin-left: auto; padding: 0 0.4rem; border: 1px solid var(--line); borde
 .bottom {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 2rem;
+  justify-content: center;
+  gap: 0.75rem 2.5rem;
   margin-top: auto;
-  padding: 1.5rem max(var(--gutter), (100% - var(--width)) / 2);
+  padding: 2rem max(var(--gutter), (100% - var(--width)) / 2);
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.875rem;
 }
 
-.bottom p { display: flex; gap: 1.5rem; margin: 0; }
+.bottom p { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.5rem; margin: 0; }
+.bottom .origin { flex-basis: 100%; color: var(--ink); font-size: clamp(0.875rem, 4.2vw, 1.125rem); font-stretch: 112%; font-weight: 750; }
 .bottom a { color: inherit; }
 .bottom a:hover { color: var(--ink); }
 
