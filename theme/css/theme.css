@@ -82,6 +82,10 @@ h1, h2, h3 { font-stretch: 108%; font-weight: 700; letter-spacing: -0.015em; lin
 
 /* Header and footer */
 
+.beta { margin: 0; padding: 0.45rem var(--gutter); border-bottom: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 0.875rem; line-height: 1.5; text-align: center; text-wrap: balance; }
+.beta code { color: var(--ink); font-size: 0.8125rem; white-space: nowrap; }
+.beta a { margin-left: 0.5rem; white-space: nowrap; }
+
 .top {
   position: sticky;
   top: 0;
@@ -551,6 +555,6 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 
 @media print {
-  .top, .side, .toc, .toc-small, .pager, .copy, .bottom { display: none; }
+  .beta, .top, .side, .toc, .toc-small, .pager, .copy, .bottom { display: none; }
   .page { display: block; }
 }

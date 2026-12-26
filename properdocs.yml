@@ -22,12 +22,14 @@ watch:
   - docs_social_hook.py
   - docs_benchmark_hook.py
   - docs_home_hook.py
+  - docs_beta_hook.py
   - theme
 
 hooks:
   - docs_social_hook.py
   - docs_benchmark_hook.py
   - docs_home_hook.py
+  - docs_beta_hook.py
 
 plugins:
   - search

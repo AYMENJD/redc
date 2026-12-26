@@ -20,6 +20,9 @@
 </head>
 <body data-base="{{ base_url }}">
 <a class="skip" href="#content">Skip to content</a>
+{% if config.extra.beta %}
+<p class="beta">You're reading the docs for {{ config.extra.beta }}. Install it with <code>pip install redc=={{ config.extra.beta }}</code> <a href="https://red-c.pages.dev/">Stable docs</a></p>
+{% endif %}
 <header class="top">
   <a class="logo" href="{{ nav.homepage.url|url if nav.homepage else '/' }}" aria-label="RedC home">{% if page and page.is_homepage %}{% include "logo.html" %}{% else %}<img src="{{ 'assets/redc-logo.svg'|url }}" alt="RedC" width="454" height="146">{% endif %}</a>
   <nav class="top-links" aria-label="Main">
