@@ -8,9 +8,9 @@ on:
       - main
     tags:
       - "v*"
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
+    # Only for a new version. Tags always run, GitHub ignores paths for them.
+    paths:
+      - "redc/_version.py"
 
 env:
   USING_PYTHON_VERSION: '3.14'
