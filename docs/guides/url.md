@@ -1,3 +1,7 @@
+---
+description: Parse, edit, and validate URLs with CurlURL, using libcurl's own URL parser.
+---
+
 # URL
 
 `CurlURL` reads and edits a URL. It does not send a request.

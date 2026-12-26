@@ -1,3 +1,7 @@
+---
+description: Install RedC with pip on Python 3.10 or newer. The wheels bundle libcurl, so there is nothing else to set up.
+---
+
 # Installation
 
 RedC needs Python 3.10 or newer.

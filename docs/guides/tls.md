@@ -1,3 +1,7 @@
+---
+description: Verify servers, use client certificates for mutual TLS, set TLS versions, pin public keys, and control post-quantum key exchange.
+---
+
 # TLS
 
 Verification is on unless you turn it off.

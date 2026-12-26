@@ -1,3 +1,7 @@
+---
+description: Download and upload large bodies in chunks, track progress, and read server-sent events as they arrive.
+---
+
 # Streaming
 
 A buffered response holds up to 16 MiB. Use `Client.stream()` to consume a body incrementally, `AsyncBody` to send data from an async producer, and `Client.sse()` for an event stream.

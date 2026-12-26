@@ -1,3 +1,7 @@
+---
+description: Tell a bad HTTP status from a failed connection, catch the right exception, and handle timeouts.
+---
+
 # Errors
 
 Two failures look different.

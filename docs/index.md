@@ -1,5 +1,5 @@
 ---
-description: Async HTTP for Python, powered by libcurl. Make a request, stream a response, or compare both backends.
+description: Fast async HTTP client for Python, powered by libcurl. HTTP/1.1, HTTP/2, HTTP/3, WebSocket and SSE in one package.
 template: home.html
 hide:
   - navigation

@@ -1,3 +1,7 @@
+---
+description: Set the base URL, headers, timeouts, and connection limits of a RedC client, and choose between the asyncio and threaded backends.
+---
+
 # Client
 
 A `Client` is what you keep open. Requests made with it share connections. Turn on `persist_cookies` and they share cookies too.

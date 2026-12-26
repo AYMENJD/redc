@@ -1,3 +1,7 @@
+---
+description: Read the body as bytes, text, or JSON, and see the HTTP version, the timings, and whether the connection was reused.
+---
+
 # Response
 
 A finished transfer is a `Response`. The body is `content` (`bytes`), `text` (decoded), or `json()`.

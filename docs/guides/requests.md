@@ -1,3 +1,7 @@
+---
+description: Send JSON, forms, and files, and set the headers, query, cookies, authentication, and redirects of a request.
+---
+
 # Requests
 
 `get`, `head`, `post`, `put`, `patch`, `delete`, and `options` all call `request`. The method is the only difference.

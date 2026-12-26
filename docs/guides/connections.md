@@ -1,3 +1,7 @@
+---
+description: Send requests through a proxy, a Unix socket, or a chosen network interface, and control DNS, IPv4, and IPv6.
+---
+
 # Connections
 
 These arguments choose the socket. They are client defaults, and a request can override them.
