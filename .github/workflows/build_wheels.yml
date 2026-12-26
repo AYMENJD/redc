@@ -373,9 +373,7 @@ jobs:
           gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
 
   docs:
-    needs: [prepare, release]
-    # Betas keep the live docs on the version that pip installs.
-    if: needs.prepare.outputs.prerelease != 'true'
+    needs: release
     permissions:
       contents: read
       deployments: write

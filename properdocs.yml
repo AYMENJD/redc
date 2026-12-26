@@ -1,5 +1,5 @@
 site_name: RedC
-site_url: https://red-c.pages.dev/
+site_url: !ENV [SITE_URL, https://red-c.pages.dev/]
 site_description: Async HTTP for Python, powered by libcurl.
 site_author: AYMEN
 repo_url: https://github.com/AYMENJD/redc

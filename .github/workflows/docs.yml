@@ -31,6 +31,24 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[docs]"
 
+      - name: Choose the site
+        id: site
+        run: |
+          # The live docs stay on the version that pip installs, betas have their own site.
+          version=$(python -c 'import runpy; print(runpy.run_path("redc/_version.py")["__version__"])')
+          branch="$GITHUB_REF_NAME"
+
+          if [[ "$GITHUB_REF_TYPE" == tag || "$branch" == main ]]; then
+            if [[ "$version" =~ [a-z] ]]; then
+              branch=beta
+              echo "SITE_URL=https://beta.red-c.pages.dev/" >> "$GITHUB_ENV"
+            else
+              branch=main
+            fi
+          fi
+
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
       - name: Build
         run: properdocs build --strict
 
@@ -39,6 +57,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          # Without a branch, a tag is deployed as a preview instead of the live site.
-          command: pages deploy site --project-name=red-c --branch=${{ github.ref_type == 'tag' && 'main' || github.ref_name }}
+          command: pages deploy site --project-name=red-c --branch=${{ steps.site.outputs.branch }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
