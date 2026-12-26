@@ -15,19 +15,19 @@
 
 :root {
   color-scheme: light dark;
-  --red: #d02e2c;
-  --red-deep: #a81f1f;
+  --red: #8e2326;
+  --red-deep: #651619;
   --bg: light-dark(#fff, #131315);
   --raised: light-dark(#fff, #1c1c1f);
   --soft: light-dark(#f5f5f6, #1c1c1f);
   --line: light-dark(#e3e3e6, #2e2e33);
   --ink: light-dark(#17171a, #f2f2f4);
   --muted: light-dark(#5b5b63, #a9a9b2);
-  --link: light-dark(#bb2524, #ff8480);
+  --link: light-dark(#a82a2a, #ee9d97);
   --bar: light-dark(#d5d5da, #45454c);
-  --ours: light-dark(#d02e2c, #e5443f);
+  --ours: light-dark(#b83634, #d25a55);
 
-  --code-keyword: light-dark(#b3202c, #ff9a94);
+  --code-keyword: light-dark(#a3303a, #f0a8a2);
   --code-string: light-dark(#246b3c, #a5d9a0);
   --code-number: light-dark(#95500c, #f2bd83);
   --code-name: light-dark(#2456a6, #a3c7ff);
@@ -114,7 +114,7 @@ h1, h2, h3 { font-stretch: 108%; font-weight: 700; letter-spacing: -0.015em; lin
 }
 
 .top-links a:hover { color: var(--ink); }
-.top-links .active { border-bottom-color: var(--red); color: var(--ink); }
+.top-links .active { border-bottom-color: var(--ours); color: var(--ink); }
 
 .icon {
   display: grid;
@@ -319,7 +319,7 @@ kbd { margin-left: auto; padding: 0 0.4rem; border: 1px solid var(--line); borde
 .tabbed-set > input:nth-child(5):checked ~ .tabbed-labels > :nth-child(5),
 .tabbed-set > input:nth-child(6):checked ~ .tabbed-labels > :nth-child(6),
 .tabbed-set > input:nth-child(7):checked ~ .tabbed-labels > :nth-child(7),
-.tabbed-set > input:nth-child(8):checked ~ .tabbed-labels > :nth-child(8) { border-color: var(--red); color: var(--ink); }
+.tabbed-set > input:nth-child(8):checked ~ .tabbed-labels > :nth-child(8) { border-color: var(--ours); color: var(--ink); }
 
 .tabbed-set > input:nth-child(1):checked ~ .tabbed-content > :nth-child(1),
 .tabbed-set > input:nth-child(2):checked ~ .tabbed-content > :nth-child(2),
@@ -401,7 +401,7 @@ kbd { margin-left: auto; padding: 0 0.4rem; border: 1px solid var(--line); borde
   gap: clamp(2rem, 5vw, 5rem);
   align-items: center;
   padding-block: clamp(2.25rem, 3.5vw, 3.25rem);
-  background: var(--red);
+  background: linear-gradient(115deg, #962528 0%, #6a1b1e 45%, #2a1315 100%);
   color: #fff;
 }
 
@@ -428,7 +428,7 @@ kbd { margin-left: auto; padding: 0 0.4rem; border: 1px solid var(--line); borde
 .tablist :focus-visible { outline-offset: -3px; }
 
 .demo { min-width: 0; }
-.samples { color-scheme: dark; border-radius: 0.8rem; overflow: hidden; background: #17171a; color: #f2f2f4; }
+.samples { color-scheme: dark; border-radius: 0.8rem; overflow: hidden; box-shadow: 0 0 0 1px #ffffff1c; background: #17171a; color: #f2f2f4; }
 .samples .tablist { padding-inline: 1.25rem; border-bottom: 1px solid var(--line); }
 .samples .highlight { margin: 0; border: 0; border-radius: 0; background: none; }
 .samples .highlight pre { min-height: calc(17 * 1.55em + 2rem); padding: 1rem 1.25rem; font-size: 0.84375rem; line-height: 1.55; }
