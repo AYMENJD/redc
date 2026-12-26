@@ -3,6 +3,7 @@ import base64
 import hashlib
 import ssl
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -417,7 +418,7 @@ async def test_websocket_inherits_interface_and_ip_version(backend, options):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Requires Unix sockets")
-async def test_websocket_inherits_unix_socket(tmp_path, backend):
+async def test_websocket_inherits_unix_socket(backend):
     async def serve(reader, writer):
         try:
             await upgrade(reader, writer)
@@ -427,14 +428,16 @@ async def test_websocket_inherits_unix_socket(tmp_path, backend):
         finally:
             writer.close()
 
-    path = str(tmp_path / "ws.sock")
+    # tmp_path is too long for a Unix socket on macOS
+    with tempfile.TemporaryDirectory() as directory:
+        path = str(Path(directory) / "ws.sock")
 
-    async with await asyncio.start_unix_server(serve, path):
-        async with Client(
-            backend="asyncio" if backend == "async" else backend, unix_socket=path
-        ) as client:
-            async with client.websocket("ws://localhost/", timeout=3) as socket:
-                assert await asyncio.wait_for(socket.recv(), 3) == "unix"
+        async with await asyncio.start_unix_server(serve, path):
+            async with Client(
+                backend="asyncio" if backend == "async" else backend, unix_socket=path
+            ) as client:
+                async with client.websocket("ws://localhost/", timeout=3) as socket:
+                    assert await asyncio.wait_for(socket.recv(), 3) == "unix"
 
 
 async def test_websocket_inherits_dns_servers(backend):

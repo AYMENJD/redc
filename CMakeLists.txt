@@ -67,6 +67,8 @@ if(WIN32)
   # windows.h defines min and max macros, which break std::min and std::max
   target_compile_definitions(redc_ext PRIVATE NOMINMAX)
   target_compile_definitions(redc_ext_url PRIVATE NOMINMAX)
+  # for closesocket
+  target_link_libraries(redc_ext PRIVATE ws2_32)
 endif()
 
 if(APPLE)
