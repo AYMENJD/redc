@@ -353,7 +353,7 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
 
-      - name: Create the GitHub release
+      - name: Draft the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease || 'false' }}
@@ -370,7 +370,7 @@ jobs:
         run: |
           bash .github/workflows/scripts/release-notes.sh "$TAG" > notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
-          gh release create "$TAG" --verify-tag --title "${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
+          gh release create "$TAG" --draft --verify-tag --title "${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
 
   docs:
     needs: [prepare, release]
