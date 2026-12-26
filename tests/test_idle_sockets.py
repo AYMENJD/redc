@@ -29,6 +29,7 @@ def watched():
 async def errors():
     loop = asyncio.get_running_loop()
     seen = []
+    gc.collect()  # connections of earlier tests can report errors when collected
     loop.set_exception_handler(lambda _, context: seen.append(context))
     yield seen
     loop.set_exception_handler(None)
