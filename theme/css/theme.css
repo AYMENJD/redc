@@ -415,6 +415,8 @@ kbd { margin-left: auto; padding: 0 0.4rem; border: 1px solid var(--line); borde
 .hero-text .button:hover { background: #ffe9e8; }
 .hero-text .button-quiet { background: none; box-shadow: inset 0 0 0 1px #ffffff8c; color: #fff; }
 .hero-text .button-quiet:hover { background: var(--red-deep); }
+.hero-text p:first-child { margin-bottom: 1rem; }
+.saudi-made { display: block; width: auto; height: 1.5rem; }
 .hero :focus-visible { outline-color: #fff; }
 .home .headerlink { display: none; }
 

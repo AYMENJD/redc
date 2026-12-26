@@ -9,6 +9,8 @@ hide:
 <section class="hero" aria-label="RedC" markdown>
 <div class="hero-text" markdown>
 
+![Saudi Made](assets/saudi-made.svg){ .saudi-made width=338 height=113 }
+
 # Async HTTP for Python.
 
 RedC brings libcurl to asyncio, with connection pooling, streaming, WebSockets/SSE, and HTTP/3 with automatic fallback.
