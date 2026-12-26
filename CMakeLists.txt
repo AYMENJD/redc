@@ -63,6 +63,12 @@ nanobind_add_module(
 target_link_libraries(redc_ext PRIVATE CURL::libcurl)
 target_link_libraries(redc_ext_url PRIVATE CURL::libcurl)
 
+if(WIN32)
+  # windows.h defines min and max macros, which break std::min and std::max
+  target_compile_definitions(redc_ext PRIVATE NOMINMAX)
+  target_compile_definitions(redc_ext_url PRIVATE NOMINMAX)
+endif()
+
 if(APPLE)
   # These CPython symbols are absent from nanobind's Darwin linker response file.
   target_link_options(redc_ext PRIVATE
