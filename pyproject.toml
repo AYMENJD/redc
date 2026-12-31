@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Async HTTP client for Python with native libcurl performance."
 readme = "README.md"
 dependencies = ["trustifi"]
-authors = [{ name = "AYMEN A", email = "let.me.code.safe@gmail.com" }]
+authors = [{ name = "AYMEN A", email = "aymenjd@outlook.sa" }]
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
