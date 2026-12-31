@@ -2,13 +2,9 @@ name: Build and Publish Wheels
 on:
   workflow_dispatch:
   push:
-    # Runs on main only build and test. They also fill the cache, because a
-    # tag can read the caches of main but not the ones of another tag.
     branches:
       - main
-    tags:
-      - "v*"
-    # Only for a new version. Tags always run, GitHub ignores paths for them.
+    # Only for a new version.
     paths:
       - "redc/_version.py"
 
@@ -38,7 +34,6 @@ jobs:
 
       - name: Check release tag
         id: release_tag
-        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         shell: bash
         run: |
           version=$(python3 -c 'import runpy; print(runpy.run_path("redc/_version.py")["__version__"])')
@@ -48,11 +43,6 @@ jobs:
           echo "name=$tag" >> "$GITHUB_OUTPUT"
           if [[ "$version" =~ [a-z] ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version."
-            exit 1
           fi
 
           remote_tag=$(git ls-remote --refs origin "$ref")
@@ -311,7 +301,6 @@ jobs:
 
   publish:
     needs: [prepare, build-linux, build-windows, build-macos]
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     environment:
       name: pypi
